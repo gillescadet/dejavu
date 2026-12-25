@@ -211,6 +211,7 @@ function renderCard() {
 
 function renderGuests() {
   $('footerText').textContent = guests.length ? 'Lost your code? Click your face to see it again' : 'Nobody here yet. Who goes first?';
+  if (guests.length) $('footerText').append(Object.assign(document.createElement('small'), { textContent: `${guests.filter(({ connected }) => connected).length} of ${guests.length} phones connected` }));
   const [columns, face, name] = guests.length <= 5 ? [5, 96, 20] : guests.length <= 9 ? [9, 72, 17] : [10, 54, 14];
   $('guests').style.cssText = `--columns: ${columns}; --face: ${face}px; --name: ${name}px`;
   $('guests').replaceChildren(...guests.map((guest) => {
