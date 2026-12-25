@@ -134,6 +134,12 @@ export async function startServer({
     // Everything below registers guests or shows their faces and codes: this Mac only.
     if (!local || !isSameOrigin(req)) throw new HttpError(403, 'Only available on the MacBook.');
 
+    if (req.method === 'GET' && pathname === '/api/voices') return sendJson(res, 200, speak.list?.() ?? { voices: [], current: null });
+    if (req.method === 'POST' && pathname === '/api/voices') {
+      const sample = await speak.choose?.((await readJson(req)).id);
+      if (!sample) throw new HttpError(422, 'This voice is not available.');
+      return sendJson(res, 200, { url: media.publish(sample.file), spare: sample.spare });
+    }
     if (req.method === 'POST' && pathname === '/api/players') {
       const player = players.add(await readJson(req));
       hub.updateRoster();

@@ -87,6 +87,49 @@ function closeRegistration() {
   if (pausedForRegistration && view.paused) host('resume');
   pausedForRegistration = false;
 }
+// ---- The host's voice
+
+$('lobbyVoice').onclick = openVoices;
+$('voicesDone').onclick = closeVoices;
+
+async function openVoices() {
+  $('voices').hidden = false;
+  $('voicesText').textContent = 'Click a voice to hear it. The last one you click will host the game.';
+  const { voices, current } = await (await fetch('/api/voices')).json();
+  $('voiceList').replaceChildren(...voices.map(({ id, name, style }) => {
+    const button = make('button', '');
+    button.type = 'button';
+    button.append(make('strong', '', name), make('span', '', style));
+    button.setAttribute('aria-pressed', id === current);
+    button.onclick = () => chooseVoice(id, name, button);
+    return button;
+  }));
+}
+
+function closeVoices() {
+  sound.hush();
+  $('voices').hidden = true;
+}
+
+let talking = null;
+async function chooseVoice(id, name, button) {
+  sound.hush();
+  talking = id;
+  for (const other of $('voiceList').children) {
+    other.setAttribute('aria-pressed', other === button);
+    other.classList.remove('talking');
+  }
+  $('voicesText').textContent = `${name} is getting ready…`;
+  const response = await fetch('/api/voices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+  const { url, spare, error } = await response.json();
+  if (talking !== id || $('voices').hidden) return; // another one was clicked meanwhile
+  $('voicesText').textContent = error ?? (spare ? 'ElevenLabs is not answering, so this is the Mac’s own voice. Try again in a minute.' : `${name} will host the game.`);
+  if (!url) return;
+  button.classList.add('talking');
+  await sound.say(url).catch(() => {});
+  button.classList.remove('talking');
+}
+
 $('curtain').onclick = () => {
   sound.unlock();
   sound.fanfare();
@@ -94,6 +137,7 @@ $('curtain').onclick = () => {
   updateMusic();
 };
 document.addEventListener('keydown', (event) => {
+  if (!$('voices').hidden) return event.key === 'Escape' ? closeVoices() : undefined;
   if (!$('registration').hidden) return;
   if (event.repeat || event.metaKey || event.ctrlKey || event.target.closest('button')) return;
   const key = event.key.toLowerCase();
@@ -129,6 +173,7 @@ function render(next) {
   effects.snowing = ['lobby', 'waiting', 'intro', 'leaderboard', 'podium'].includes(next.phase);
 
   if (next.phase !== previous?.phase) showing = null;
+  if (next.phase !== 'lobby' && !$('voices').hidden) closeVoices(); // the game was started from a phone
   if (next.phase === 'lobby' && previous && previous.phase !== 'lobby') {
     sound.hush();
     effects.clear();

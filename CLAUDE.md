@@ -35,10 +35,11 @@ The screens do not run: they load a `support.js` that is not in the repo. `<x-dc
 
 ## Decisions made after the brief
 
-- **Five pictures of 10 seconds**, not 80-second rounds: four to guess, worth 100, 80, 60 and 40, then the fifth with the answer (13 seconds, so that the prizes can be read). Keep the durations as settings.
-- **Every guess is visible at once** on the TV, as a balloon with its words, and nothing tells whether it is right, on the TV or on the phone. From 7 seconds the wrong balloons pop one by one, oldest first. Guessing stays open until 10 seconds. The balloons still flying then are right and the round ends; if there are none, the next picture comes.
+- **Five pictures of 15 seconds**, not 80-second rounds: four to guess, worth 100, 80, 60 and 40, then the fifth with the answer (13 seconds, so that the prizes can be read). Keep the durations as settings.
+- **Every guess is visible at once** on the TV, as a balloon with its words, and nothing tells whether it is right, on the TV or on the phone. From 12 seconds the wrong balloons pop one by one, oldest first: three seconds are too short to copy an answer. Guessing stays open until 15 seconds. The balloons still flying then are right and the round ends; if there are none, the next picture comes.
 - **Several winners per round.** The first right answer wins full points, every other right answer on that picture half, the funniest and the silliest wrong answers of the round a quarter each. The best category counts, and nobody wins two in one round. The AI jury picks the last two (`jury.js`), also when nobody finds the answer.
-- **30 rounds** (`ROUNDS` in `.env`; the code's default stays 10).
+- **Two rounds per player**, at least 6, fixed when the game starts: one about each guest who answered the questions, the others split evenly between people, places and things. `ROUNDS` in `.env` forces a number.
+- **The rules come first.** Round 1 waits until the host has explained them, the three jokers included; Skip cuts it short.
 - **Leaderboard after every round**, and it stays until every connected player has tapped Ready. The host may skip.
 - **Christmas theme** for the design: snow, fairy lights, trees, baubles.
 - **The admin is Gilles** (`ADMIN_NAME`): Start, Continue, Pause, Skip, End game (to the podium), Reset (to the welcome page, scores at zero) and Mute on their phone. The server refuses these from other phones. The TV page on the MacBook has the same buttons as a backup.
@@ -52,7 +53,7 @@ The screens do not run: they load a `support.js` that is not in the repo. `<x-dc
 - **The two lowest scores get a text hint** on their phones at the start of each round, instead of seeing pictures early. Phones never show the picture.
 - **Jokers and twists are confirmed.** The twists are French for the top two, Jackpot, Hurry up, Warm hearts, Comedy night and Generous Santa. Each twist is shown on the TV and announced by the host voice before its round starts.
 - **Claude and Codex through their existing OAuth logins on this Mac**, not API keys. Call the official command-line tools; never read or copy their stored tokens. If a login proves too slow or limited, tell the host before falling back to an API key.
-- **Host voice from ElevenLabs**, with a Mac voice as backup. The key is `ELEVENLABS_API_KEY` in `.env`. The host picks the voice by ear from an audition of several reading the same lines. Player first names are part of those lines, so they reach ElevenLabs.
+- **Host voice from ElevenLabs**, with a Mac voice as backup. The host chooses among ten on the TV page's welcome screen; the choice is kept in `data/voice.json` and wins over `VOICE_ID`. The key is `ELEVENLABS_API_KEY` in `.env`. The host picks the voice by ear from an audition of several reading the same lines. Player first names are part of those lines, so they reach ElevenLabs.
 - **No painting before the party.** Rounds are painted live, as in the brief. The game may wait for the next round to be ready, as long as the TV gives lively feedback meanwhile. Never show a frozen screen or a bare spinner, and never hint at the answer.
 
 ## Architecture
@@ -111,6 +112,4 @@ Fonts and the six main colours are in the brief. The screens add:
 
 Ask the host rather than guessing:
 
-- Whether one of each joker per player is enough for 30 rounds.
-- The host voice. An audition of ten voices was sent; George is the default until the host picks.
 - How often twists occur (`TWIST_EVERY`, default every second round).

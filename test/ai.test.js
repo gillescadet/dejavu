@@ -10,6 +10,7 @@ import { createJury } from '../server/jury.js';
 import { ENOUGH, Interviewer, MAX_QUESTIONS } from '../server/interviewer.js';
 import { Media } from '../server/media.js';
 import { Supply } from '../server/supply.js';
+import { createVoice } from '../server/voice.js';
 
 const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
 const until = async (check) => { for (let i = 0; i < 200; i += 1) { if (check()) return; await tick(); } throw new Error('timed out'); };
@@ -162,4 +163,21 @@ test('the jury ranks guesses by number, ignoring numbers that do not exist', asy
   assert.deepEqual(await juryWith('funniest: 2, 9, 1\nsilliest: 1')({ answer: 'A snail', guesses }), { funniest: [12, 11], silliest: [11] });
   assert.deepEqual(await juryWith('**Funniest:** 1\n**Silliest:**')({ answer: 'A snail', guesses }), { funniest: [11], silliest: [] });
   await assert.rejects(juryWith('They are all lovely!')({ answer: 'A snail', guesses }));
+});
+
+test('the chosen voice is remembered, and an unknown one is refused', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dejavu-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const asked = [];
+  t.mock.method(globalThis, 'fetch', async (url) => { asked.push(url); return new Response(Buffer.alloc(16_000)); });
+  const options = { dataDir: dir, key: 'k', voiceId: 'default', model: 'm', macVoice: 'none' };
+  const speak = createVoice(options);
+  const { voices, current } = speak.list();
+  assert.equal(current, 'default');
+  assert.equal((await speak.choose(voices[3].id)).spare, false);
+  assert.equal(await speak.choose('somebody else'), null);
+  const restarted = createVoice(options);
+  assert.equal(restarted.list().current, voices[3].id);
+  assert.equal((await restarted('Hello')).seconds, 1);
+  assert.ok(asked.every((url) => url.includes(voices[3].id)));
 });

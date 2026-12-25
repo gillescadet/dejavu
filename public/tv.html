@@ -18,7 +18,7 @@
     <h1>Déjà Vu</h1>
     <p class="tagline" id="lobbyText"></p>
     <div id="lobbyFaces"></div>
-    <button type="button" id="lobbyRegister">Register a guest</button>
+    <div class="doors"><button type="button" id="lobbyRegister">Register a guest</button><button type="button" id="lobbyVoice">Choose the voice</button></div>
   </section>
 
   <section class="scene waiting" id="waiting">
@@ -108,6 +108,12 @@
     <button type="button" id="finish">End game</button>
     <button type="button" id="reset">Reset</button>
   </nav>
+  <section id="voices" role="dialog" aria-labelledby="voicesTitle" hidden>
+    <h2 id="voicesTitle">Who will be your host?</h2>
+    <p id="voicesText" role="status"></p>
+    <div id="voiceList"></div>
+    <button type="button" id="voicesDone">Done</button>
+  </section>
   <button type="button" id="curtain"><span>Déjà Vu</span><small>Click to open the show, then press F for full screen</small></button>
 </main>
 <div id="registration" hidden></div>
