@@ -158,7 +158,7 @@ export class Host {
   async #improvise(event) {
     try {
       const avoid = this.#recent.length ? `\n\nYou recently said:\n${this.#recent.map((line) => `- ${line}`).join('\n')}` : '';
-      const line = (await this.#ask({ model: this.#model, system: SYSTEM, prompt: event + avoid, timeoutMs: 6000 })).replace(/\s+/g, ' ').trim();
+      const line = (await this.#ask({ model: this.#model, system: SYSTEM, prompt: event + avoid, timeoutMs: 6000 })).replace(/\*[^*]*\*/g, '').replace(/\s+/g, ' ').trim(); // no *stage directions* out loud
       if (!line || line.length > 220) return null;
       this.#recent = [...this.#recent, line].slice(-6);
       return line;
