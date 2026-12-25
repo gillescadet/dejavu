@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Puts the Déjà Vu icon in a folder (the Desktop by default). It opens the TV page, which leads to registration.
+# Puts two icons in a folder (the Desktop by default): Déjà Vu Registration for the laptop's screen, Déjà Vu TV for the TV.
 # Usage: tools/install-apps.sh [folder]
 tools="${0:A:h}"
 target="${1:-$HOME/Desktop}"
@@ -27,4 +27,5 @@ EOF
   touch "$app"
   echo "$app"
 }
-make_app "Déjà Vu" /tv tv tv
+make_app "Déjà Vu Registration" / register registration
+make_app "Déjà Vu TV" /tv tv tv

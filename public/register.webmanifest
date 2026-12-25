@@ -1,8 +1,8 @@
 {
   "id": "/register",
-  "start_url": "/tv",
+  "start_url": "/",
   "scope": "/",
-  "name": "Déjà Vu",
+  "name": "Déjà Vu Registration",
   "short_name": "Déjà Vu",
   "display": "standalone",
   "background_color": "#C4213C",
