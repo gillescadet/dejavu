@@ -28,6 +28,7 @@ if (token) {
         renderAdmin(message.admin, message.muted, message.trouble);
         renderInterview(message.interview);
         renderVoices(message.voices);
+        renderAnswers(message.guests);
       }
       if (message.type === 'refused') notice(message.reason);
     },
@@ -108,6 +109,15 @@ $('hostMute').onclick = () => host('mute');
 
 $('hostVoice').onclick = () => $('voices').showModal();
 $('voicesDone').onclick = () => $('voices').close();
+
+// For the host, before the game: who will be a round, and who still has questions to answer.
+function renderAnswers(guests) {
+  $('answers').hidden = !guests?.length;
+  if (!guests?.length) return;
+  const missing = guests.filter(({ ready }) => !ready).map(({ name, answers, of }) => `${name} (${answers} of ${of})`);
+  const count = guests.length - missing.length;
+  $('answers').textContent = missing.length ? `★ ${count} of ${guests.length} get their own round. Questions not finished: ${missing.join(', ')}.` : `★ Everyone gets their own round.`;
+}
 
 function renderVoices(list) {
   $('hostVoice').hidden = !list?.voices.length;

@@ -185,6 +185,26 @@ test('deleting a player needs their exact name, and ends their code', async () =
   await register('Léa'); // the name is free again
 });
 
+test('the host sees how many questions each guest has answered, but never the answers', async (t) => {
+  t.mock.method(console, 'error', () => {}); // the AI is offline here, so spare questions step in
+  const admin = listen(`?token=${(await register('Gilles')).token}`);
+  const lea = listen(`?token=${(await register('Léa')).token}`);
+  const laptop = listen();
+  const progress = (answers, interviewed) => ({ players }) => players?.some((player) => player.name === 'Léa' && player.answers === answers && player.interviewed === interviewed);
+  const say = (message) => lea.socket.send(JSON.stringify({ type: 'interview', ...message }));
+  await lea.until(({ type }) => type === 'phone');
+  say({ action: 'start' });
+  for (let i = 1; i <= 5; i += 1) {
+    await lea.until(({ interview }) => interview?.number === i && interview.question);
+    say({ action: 'answer', text: 'my yellow boots' });
+    await laptop.until(progress(i, i === 5));
+  }
+  const { guests } = await admin.until((message) => message.guests?.some(({ ready }) => ready));
+  assert.deepEqual(guests, [{ name: 'Gilles', answers: 0, of: 5, ready: false }, { name: 'Léa', answers: 5, of: 5, ready: true }]);
+  assert.equal((await lea.until(({ type }) => type === 'phone')).guests, null);
+  assert.equal(JSON.stringify([await laptop.until(progress(5, true)), guests]).includes('boots'), false);
+});
+
 test('only the admin can run the game from a phone, and players in a game cannot be deleted', async () => {
   const gilles = await register('Gilles');
   const tom = await register('Tom');

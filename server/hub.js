@@ -99,7 +99,7 @@ export class Hub {
     return {
       type: 'players',
       players: this.#players.all().map(({ id, name, score, avatar, hasSelfie, faceVersion, interview }) => ({
-        id, name, score, avatar, hasSelfie, faceVersion, connected: this.isConnected(id), interviewed: Boolean(interview?.done),
+        id, name, score, avatar, hasSelfie, faceVersion, connected: this.isConnected(id), interviewed: Boolean(interview?.done), answers: interview?.turns.length ?? 0,
       })),
     };
   }

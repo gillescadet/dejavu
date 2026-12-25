@@ -9,7 +9,7 @@ import { askClaude } from './claude.js';
 import { Game } from './game.js';
 import { Host } from './host.js';
 import { Hub, send } from './hub.js';
-import { Interviewer } from './interviewer.js';
+import { Interviewer, MAX_QUESTIONS } from './interviewer.js';
 import { createJudge } from './judge.js';
 import { createJury } from './jury.js';
 import { Media } from './media.js';
@@ -75,12 +75,14 @@ export async function startServer({
     save: () => players.save(),
     changed: () => { hub.refresh(); hub.updateRoster(); },
   });
+  // How far everyone is with their questions, never what they said.
+  const guestAnswers = () => players.all().map(({ name, interview }) => ({ name, answers: interview?.turns.length ?? 0, of: MAX_QUESTIONS, ready: Boolean(interview?.done) }));
   const name = localName();
   let listeningOn = null; // the port, kept because a closing server no longer knows it
   const isAdmin = (player) => Boolean(settings.admin) && sameName(player.name, settings.admin);
   const hub = new Hub({
     players, game,
-    extras: (player) => ({ admin: isAdmin(player), muted: host.muted, trouble: isAdmin(player) ? supply.trouble : null, voices: isAdmin(player) && game.phase === 'lobby' ? speak.list?.() : null, spare: name && `${name}:${listeningOn}`, interview: interviewer.view(player) }),
+    extras: (player) => ({ admin: isAdmin(player), muted: host.muted, trouble: isAdmin(player) ? supply.trouble : null, guests: isAdmin(player) && game.phase === 'lobby' ? guestAnswers() : null, voices: isAdmin(player) && game.phase === 'lobby' ? speak.list?.() : null, spare: name && `${name}:${listeningOn}`, interview: interviewer.view(player) }),
     isMuted: () => host.muted,
   });
   game.on('moment', ({ type, by, target }) => {

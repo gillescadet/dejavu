@@ -204,23 +204,27 @@ function renderCard() {
   }
   if ($('qr').dataset.id !== card.id || !$('qr').firstElementChild) $('qr').innerHTML = card.svg;
   $('qr').dataset.id = card.id;
-  const connected = guests.find(({ id }) => id === card.id)?.connected;
+  const { connected, interviewed, answers = 0 } = guests.find(({ id }) => id === card.id) ?? {};
   $('cardTitle').textContent = `${card.name}’s code`;
-  $('cardText').textContent = connected ? 'Your phone is connected. Have fun!' : 'Scan it with your phone to play';
+  $('cardText').textContent = !connected ? 'Scan it with your phone to play' : interviewed ? 'Connected, and one round will be about you!' : `Connected. ${answers} of 5 answers: finish on your phone to get your own round`;
 }
 
 function renderGuests() {
   $('footerText').textContent = guests.length ? 'Lost your code? Click your face to see it again' : 'Nobody here yet. Who goes first?';
-  if (guests.length) $('footerText').append(Object.assign(document.createElement('small'), { textContent: `${guests.filter(({ connected }) => connected).length} of ${guests.length} phones connected` }));
+  const note = (className, textContent) => Object.assign(document.createElement('small'), { className, textContent });
+  const count = (check) => `${guests.filter(check).length} of ${guests.length}`;
+  if (guests.length) $('footerText').append(note('phones', `${count(({ connected }) => connected)} phones connected`), note('rounds', `${count(({ interviewed }) => interviewed)} get their own round`));
   const [columns, face, name] = guests.length <= 5 ? [5, 96, 20] : guests.length <= 9 ? [9, 72, 17] : [10, 54, 14];
   $('guests').style.cssText = `--columns: ${columns}; --face: ${face}px; --name: ${name}px`;
   $('guests').replaceChildren(...guests.map((guest) => {
     const button = Object.assign(document.createElement('button'), { type: 'button' });
-    button.setAttribute('aria-label', `Show ${guest.name}’s code. Phone ${guest.connected ? 'connected' : 'not connected'}.`);
+    button.setAttribute('aria-label', `Show ${guest.name}’s code. Phone ${guest.connected ? 'connected' : 'not connected'}. ${guest.answers ?? 0} answers. ${guest.interviewed ? 'One round will be about them.' : 'No round about them yet.'}`);
     button.onclick = () => showCode(guest.id).catch((error) => showError(error.message));
     const portrait = Object.assign(document.createElement('span'), { className: 'portrait' });
     if (guest.hasSelfie) portrait.append(Object.assign(new Image(), { src: `/api/players/${guest.id}/selfie?v=${guest.faceVersion}`, alt: '' }));
     else portrait.innerHTML = avatarSvg(guest.avatar);
+    // How many questions they have answered. A star: one round will be about them.
+    portrait.append(Object.assign(document.createElement('b'), { className: guest.interviewed ? 'answers star' : 'answers', textContent: guest.interviewed ? `★ ${guest.answers ?? ''}` : `${guest.answers ?? 0}/5` }));
     button.append(portrait, Object.assign(document.createElement('span'), { className: 'guest-name', textContent: guest.name }));
     const item = document.createElement('li');
     item.className = guest.connected ? 'connected' : '';
