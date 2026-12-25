@@ -114,6 +114,8 @@ function renderAdmin(isAdmin, muted, trouble) {
   $('hostMute').textContent = muted ? 'Unmute voice' : 'Mute voice';
   const idle = ['lobby', 'podium'].includes(view.phase);
   $('admin').hidden = !isAdmin;
+  const left = view.total - view.number;
+  $('progress').textContent = idle ? '' : view.number === 0 ? `${plural(left, 'round')} to go` : left === 0 ? 'Last round' : `Round ${view.number} of ${view.total}, ${left} to go`;
   $('hostStart').hidden = !idle;
   $('hostContinue').hidden = !view.resumeAt;
   $('hostContinue').textContent = `Continue from round ${view.resumeAt}`;
@@ -158,14 +160,16 @@ function messageFor({ phase, player, rank, playing, paused, twist, subject, resu
   if (phase === 'waiting') return ['Look at the TV', 'The painter is at work on the next round.', 'ice'];
   if (phase === 'intro') {
     if (subject) return subjectMessage(rest);
-    return [rest.number === rest.total ? 'Last round!' : `Round ${rest.number}`, twist ? `${twist.title}\n${twist.text}` : 'Eyes on the TV…', 'gold'];
+    return [rest.number === rest.total ? 'Last round!' : `Round ${rest.number} of ${rest.total}`, twist ? `${twist.title}\n${twist.text}` : 'Eyes on the TV…', 'gold'];
   }
   if (phase === 'playing') return playingMessage({ guess, subject, ...rest });
   if (phase === 'reveal') return revealMessage(result);
   if (phase === 'leaderboard') {
     const place = `You’re ${ordinal(rank)}`;
     if (rest.final) return [place, `Out of ${playing}. That was the last round, the podium is coming!`, 'gold'];
-    return [place, `Out of ${playing}. ${rest.ready ? 'Waiting for the others…' : 'Tap when you are ready for the next round.'}`, rest.ready ? 'ice' : ''];
+    const left = rest.total - rest.number;
+    const ahead = left === 1 ? 'Only the last round to go!' : `${left} rounds to go.`;
+    return [place, `Out of ${playing}. ${ahead}\n${rest.ready ? 'Waiting for the others…' : 'Tap when you are ready for the next round.'}`, rest.ready ? 'ice' : ''];
   }
   if (rank === 1) return ['You win!', `${plural(player.score, 'point')}. Take a bow, champion!`, 'pink'];
   return [`You finish ${ordinal(rank)}`, `${plural(player.score, 'point')}. ${rank <= 3 ? 'You are on the podium!' : 'Merry Christmas!'}`, 'gold'];

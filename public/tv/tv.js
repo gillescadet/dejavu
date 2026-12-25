@@ -263,9 +263,8 @@ function renderIntro() {
   if (showing === 'intro') return;
   showing = 'intro';
   const { twist } = view;
-  $('introOver').textContent = view.final ? 'Everything counts double' : `Round ${view.number} of ${view.total}`;
+  $('introOver').textContent = view.final ? 'Everything counts double' : view.number === 1 ? `Here we go, ${plural(view.total, 'round')}!` : `${view.number} of ${view.total}`;
   $('introTitle').textContent = view.final ? 'Last round!' : `Round ${view.number}`;
-  if (!view.final) $('introOver').textContent = view.number === 1 ? 'Here we go' : 'Get ready';
   $('introKind').textContent = KINDS[view.kind];
   $('intro').classList.toggle('twisted', Boolean(twist));
   $('introTwist').hidden = !twist;
@@ -552,7 +551,9 @@ function renderLeaderboard() {
       : missing.length <= 2 ? `Waiting for ${missing.join(' and ')}`
         : `${ready.length} of ${ready.length + missing.length} are ready`;
   const advice = final ? '' : painted < 5 ? `${painted} of 5 pictures painted` : 'Tap Ready on your phone';
-  $('boardNext').textContent = `${status}\n${advice}`;
+  const left = view.total - view.number;
+  const ahead = final ? '' : left === 1 ? 'Only the last round to go!' : `${left} rounds to go`;
+  $('boardNext').replaceChildren(make('strong', '', ahead), `${status}\n${advice}`);
 }
 
 const TICK = '<span class="tick"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 11L8 16L17 5" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
