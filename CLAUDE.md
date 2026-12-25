@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Déjà Vu, a connected guessing game to be played on 2026-12-25, run from the host's MacBook. The whole game is built and has been played twice with real phones, at the host's home and at a friend's, where 36 rounds ran on a poor Wi-Fi. There is no build step. The git repository is local only; the host asked for a commit at each step of progress.
+Déjà Vu, a connected guessing game to be played on 2026-12-25, run from the host's MacBook. The whole game is built and has been played twice with real phones, at the host's home and at a friend's, where 36 rounds ran on a poor Wi-Fi. There is no build step. The host asked for a commit at each step of progress. The remote `origin` is `gillescadet/dejavu` on GitHub: push only when the host asks, and never `data/` or `.env`. `README.md` presents the game to visitors, with screenshots of made-up players only.
 
 Node 26 LTS is unpacked in the home folder and is not on the default PATH, so start with the first line:
 
