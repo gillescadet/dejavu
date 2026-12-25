@@ -1,0 +1,22 @@
+{
+  "id": "/tv",
+  "start_url": "/tv",
+  "scope": "/",
+  "name": "Déjà Vu TV",
+  "short_name": "Déjà Vu",
+  "display": "fullscreen",
+  "background_color": "#0C4A44",
+  "theme_color": "#0C4A44",
+  "icons": [
+    {
+      "src": "/icons/tv-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/tv-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

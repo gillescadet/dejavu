@@ -22,7 +22,7 @@ const LAYOUTS = [
   { players: 12, width: 124, places: [[2, 8], [102, 88], [2, 178], [102, 258], [2, 348], [102, 428]] },
   { players: Infinity, width: 110, places: [0, 1, 2, 3, 4].flatMap((row) => [[2, 6 + row * 118], [114, 6 + row * 118]]) },
 ];
-const PRIZES = { funniest: ['Funniest answer', '😂'], silliest: ['Silliest answer', '🤪'] };
+const PRIZES = { funniest: ['Funniest', '😂'], silliest: ['Silliest', '🤪'] };
 const KINDS = { person: 'It’s a person', place: 'It’s a place', thing: 'It’s a thing' };
 const QUIPS = [
   'Mixing the colours…', 'Please do not lick the paint.', 'The painter asks for one more cookie.',
@@ -337,7 +337,9 @@ function launch(guess) {
 
   const element = make('div', 'balloon');
   element.style.setProperty('--w', `${width}px`);
-  element.style.setProperty('--text', `${width * (guess.text.length > 22 ? 0.1 : guess.text.length > 11 ? 0.12 : 0.145)}px`);
+  // Shorter guesses are larger, but the longest word must fit on one line.
+  const longest = Math.max(...guess.text.split(' ').map((word) => word.length));
+  element.style.setProperty('--text', `${Math.max(9, Math.min(width * (guess.text.length > 22 ? 0.1 : guess.text.length > 11 ? 0.12 : 0.145), (width * 1.36) / longest))}px`);
   const skin = make('div', 'skin');
   skin.style.background = color;
   skin.append(face(player), make('strong', '', guess.text), make('small', '', guess.name));
