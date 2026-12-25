@@ -6,6 +6,7 @@ import { loadSettings } from '../server/settings.js';
 
 const settings = { ...loadSettings({}), rounds: 3, twistEvery: 0 };
 const { pictureMs, introMs, revealMs, leaderboardMs } = settings;
+const popMs = pictureMs * 0.7; // when the first wrong balloon pops
 
 beforeEach(() => {
   mock.timers.reset();
@@ -13,7 +14,14 @@ beforeEach(() => {
 });
 
 const flush = async () => { for (let i = 0; i < 10; i += 1) await Promise.resolve(); };
-const pass = async (ms) => { mock.timers.tick(ms); await flush(); };
+// In small steps, because one timer often starts the next.
+const pass = async (ms) => {
+  for (let i = 1; i <= ms; i += 1) {
+    mock.timers.tick(1);
+    if (i % 25 === 0) await flush();
+  }
+  await flush();
+};
 
 // A table of players named after their ids, with rounds and verdicts under the test's control.
 function table(names, { rounds = {}, overrides = {}, random = () => 0.99, isConnected, saved } = {}) {
@@ -37,10 +45,17 @@ function table(names, { rounds = {}, overrides = {}, random = () => 0.99, isConn
     if (text === 'crash') return Promise.reject(new Error('no answer'));
     return Promise.resolve({ croissant: 'correct', bread: 'warm' }[text] ?? 'wrong');
   };
-  const game = new Game({ players, settings: { ...settings, ...overrides }, supply, judge, random, isConnected, saved });
+  const jury = async ({ guesses }) => {
+    juries.push(guesses);
+    if (guesses.some(({ text }) => text === 'jury down')) throw new Error('no jury');
+    const rank = (word) => guesses.filter(({ text }) => text.includes(word)).map(({ id }) => id);
+    return { funniest: rank('funny'), silliest: rank('silly') };
+  };
+  const juries = [];
+  const game = new Game({ players, settings: { ...settings, ...overrides }, supply, judge, jury, random, isConnected, saved });
   for (const id of names) game.join(id);
   const score = (id) => players.get(id).score;
-  return { game, players, requests, slow, score, async toRound() { game.start(); await pass(introMs); } };
+  return { game, players, requests, slow, score, juries, async toRound() { game.start(); await pass(introMs); } };
 }
 
 test('a round shows four pictures, then the reveal, then the leaderboard', async () => {
@@ -86,29 +101,98 @@ test('the leaderboard stays up for a moment, and waits only for connected player
   assert.equal(game.phase, 'intro', 'a player who leaves does not block the table');
 });
 
-test('the first right guess wins the value of its picture and ends the round', async () => {
-  const { game, score, toRound } = table(['Léa', 'Tom']);
+test('the first right guess wins the picture, the others win half, and the round ends with the picture', async () => {
+  const { game, score, toRound } = table(['Léa', 'Tom', 'Zoé']);
   await toRound();
   await pass(pictureMs);
   assert.equal(game.guess('Léa', ' croissant '), null);
+  await pass(9000);
+  assert.equal(game.guess('Tom', 'croissant'), null, 'guessing stays open until the end of the picture');
   await flush();
+  assert.equal(game.phase, 'playing');
+  await pass(1000);
   assert.equal(game.phase, 'reveal');
-  assert.equal(score('Léa'), 80);
-  assert.equal(game.guess('Tom', 'croissant'), 'Wait for the next picture.');
+  assert.deepEqual([score('Léa'), score('Tom'), score('Zoé')], [80, 40, 0]);
+  const { winner, finders } = game.tvView().result;
+  assert.deepEqual([winner.id, finders.map(({ id, points }) => [id, points])], ['Léa', [['Léa', 80], ['Tom', 40]]]);
+  assert.equal(game.guess('Zoé', 'croissant'), 'Wait for the next picture.');
 });
 
-test('arrival order decides the winner, not the speed of the judge', async () => {
+test('nothing shows who is right until the wrong balloons pop, one by one and oldest first', async () => {
+  const { game, toRound } = table(['Léa', 'Tom', 'Zoé', 'Max']);
+  await toRound();
+  game.guess('Tom', 'sand');
+  game.guess('Léa', 'croissant');
+  game.guess('Zoé', 'bread');
+  await flush();
+  await pass(popMs - 1);
+  const popped = () => game.tvView().balloons.filter((balloon) => balloon.popped).map(({ text }) => text);
+  assert.deepEqual(game.tvView().balloons.map(({ text }) => text), ['sand', 'croissant', 'bread']);
+  assert.deepEqual(popped(), []);
+  assert.deepEqual(['Léa', 'Tom', 'Zoé'].map((id) => game.phoneView(id).guess.verdict), [null, null, null]);
+  assert.equal(game.tvView().remaining, pictureMs - popMs + 1, 'the clock counts the whole picture');
+  await pass(1);
+  assert.deepEqual(popped(), ['sand']);
+  assert.deepEqual(['Léa', 'Tom', 'Zoé'].map((id) => game.phoneView(id).guess.verdict), [null, 'wrong', null]);
+  await pass(900);
+  assert.deepEqual(popped(), ['sand', 'bread']);
+  assert.equal(game.phoneView('Zoé').guess.verdict, 'warm');
+  assert.equal(game.guess('Max', 'mountain'), null);
+  await pass(pictureMs - popMs - 900);
+  assert.equal(game.phase, 'reveal');
+});
+
+test('funniest and silliest win a quarter, and nobody wins twice in a round', async () => {
+  const { game, juries, score, toRound } = table(['Léa', 'Tom', 'Zoé', 'Max', 'Ana']);
+  await toRound();
+  game.guess('Léa', 'very funny'); // Léa finds the answer later, so this joke cannot win
+  game.guess('Tom', 'funny and silly');
+  game.guess('Zoé', 'silly');
+  await pass(pictureMs);
+  game.guess('Léa', 'croissant');
+  game.guess('Max', 'croissant');
+  game.guess('Ana', 'sand');
+  await pass(pictureMs);
+  await flush();
+  assert.deepEqual(juries[0].map(({ text }) => text), ['funny and silly', 'silly', 'sand']);
+  const { funniest, silliest } = game.tvView().result;
+  assert.deepEqual([funniest.id, silliest.id], ['Tom', 'Zoé']);
+  assert.deepEqual(['Léa', 'Max', 'Tom', 'Zoé', 'Ana'].map(score), [80, 40, 20, 20, 0]);
+  assert.deepEqual(['Léa', 'Max', 'Tom', 'Zoé', 'Ana'].map((id) => game.phoneView(id).result.prize), ['first', 'right', 'funniest', 'silliest', null]);
+});
+
+test('without a right answer or a jury, the two prizes are still given', async () => {
+  const { game, score, toRound } = table(['Léa', 'Tom', 'Zoé']);
+  await toRound();
+  game.guess('Léa', 'jury down');
+  game.guess('Tom', 'sand');
+  for (let i = 0; i < 4; i += 1) await pass(pictureMs);
+  await flush();
+  assert.equal(game.phase, 'reveal');
+  assert.deepEqual([score('Léa'), score('Tom'), score('Zoé')].sort(), [0, 10, 10]);
+});
+
+test('arrival order decides who is first, not the speed of the judge', async () => {
   const { game, slow, score, toRound } = table(['Léa', 'Tom']);
   await toRound();
   game.guess('Léa', 'slow croissant');
   game.guess('Tom', 'croissant');
-  await flush();
-  assert.equal(game.phase, 'playing', 'Tom must wait for the verdict on the earlier guess');
-  await pass(pictureMs); // the picture changes while the judge thinks
+  await pass(pictureMs);
+  assert.equal(game.phase, 'playing', 'the end of the picture waits for the last verdict');
   slow.get('slow croissant')('correct');
   await flush();
   assert.equal(game.tvView().result.winner.id, 'Léa');
-  assert.deepEqual([score('Léa'), score('Tom')], [100, 0]);
+  assert.deepEqual([score('Léa'), score('Tom')], [100, 50]);
+});
+
+test('a judge that never answers does not hold up the game', async () => {
+  const { game, toRound } = table(['Léa', 'Tom']);
+  await toRound();
+  game.guess('Léa', 'slow');
+  await pass(pictureMs);
+  assert.deepEqual([game.frame, game.tvView().closing], [0, true]);
+  await pass(4000);
+  assert.deepEqual([game.frame, game.tvView().closing, game.tvView().balloons.length], [1, false, 0]);
 });
 
 test('the last picture waits for verdicts before the reveal', async () => {
@@ -124,20 +208,20 @@ test('the last picture waits for verdicts before the reveal', async () => {
   assert.deepEqual([game.phase, score('Léa')], ['reveal', 40]);
 });
 
-test('a wrong guess costs 10, never below zero; near misses and judge failures are free', async () => {
-  const { game, players, score, toRound } = table(['Léa', 'Tom', 'Zoé', 'Max']);
+test('wrong guesses are free, and one the judge could not read may be sent again', async () => {
+  const { game, players, score, toRound } = table(['Léa', 'Tom', 'Zoé']);
   await toRound();
-  players.get('Léa').score = 50;
-  players.get('Tom').score = 5;
-  players.get('Zoé').score = 50;
-  players.get('Max').score = 50;
+  for (const player of players.all()) player.score = 50;
   game.guess('Léa', 'sand');
-  game.guess('Tom', 'sand');
-  game.guess('Zoé', 'bread');
-  game.guess('Max', 'crash');
+  game.guess('Tom', 'bread');
+  game.guess('Zoé', 'crash');
   await flush();
-  assert.deepEqual(['Léa', 'Tom', 'Zoé', 'Max'].map(score), [40, 0, 50, 50]);
   assert.equal(game.guess('Léa', 'croissant'), 'One guess per picture.');
+  assert.equal(game.phoneView('Zoé').guess.verdict, 'void');
+  assert.equal(game.tvView().balloons.length, 2, 'it may have been right, so it neither stays nor pops');
+  assert.equal(game.guess('Zoé', 'sand'), null);
+  await pass(pictureMs);
+  assert.deepEqual(['Léa', 'Tom', 'Zoé'].map(score), [50, 50, 50]);
 });
 
 test('a near miss is private: the TV shows it like a wrong guess', async () => {
@@ -145,7 +229,7 @@ test('a near miss is private: the TV shows it like a wrong guess', async () => {
   await toRound();
   game.guess('Léa', 'bread');
   game.guess('Tom', 'sand');
-  await flush();
+  await pass(popMs); await pass(1500);
   const [warm, wrong] = game.tvView().balloons;
   assert.deepEqual(Object.keys(warm), Object.keys(wrong));
   assert.deepEqual([warm.popped, wrong.popped], [true, true]);
@@ -163,34 +247,34 @@ test('no screen knows the answer or the subject before the reveal', async () => 
   assert.equal(game.phoneView('Tom').subject, true);
 });
 
-test('the guest who is the answer earns what the winner left, and nothing if nobody finds them', async () => {
+test('the guest who is the answer earns what the first finder left, and nothing if nobody finds them', async () => {
   const found = table(['Léa', 'Tom'], { rounds: { 1: { subjectId: 'Tom' } } });
   await found.toRound();
   await pass(pictureMs); await pass(pictureMs);
   found.game.guess('Léa', 'croissant');
-  await flush();
+  await pass(pictureMs);
   assert.deepEqual([found.score('Léa'), found.score('Tom')], [60, 40]);
 
   const missed = table(['Léa', 'Tom'], { rounds: { 1: { subjectId: 'Tom' } } });
   await missed.toRound();
+  missed.game.guess('Tom', 'funny and silly');
   for (let i = 0; i < 4; i += 1) await pass(pictureMs);
-  assert.deepEqual([missed.game.phase, missed.score('Tom')], ['reveal', 0]);
+  assert.deepEqual([missed.game.phase, missed.score('Tom')], ['reveal', 0], 'and a decoy wins no prize');
 });
 
-test('decoys are free and look real, but naming the answer never reaches the TV', async () => {
-  const { game, players, score, toRound } = table(['Léa', 'Tom'], { rounds: { 1: { subjectId: 'Tom' } } });
+test('decoys look real, but naming the answer never reaches the TV', async () => {
+  const { game, toRound } = table(['Léa', 'Tom'], { rounds: { 1: { subjectId: 'Tom' } } });
   await toRound();
-  players.get('Tom').score = 50;
-  game.guess('Tom', 'sand');
-  await flush();
-  assert.deepEqual(game.tvView().balloons.map(({ text, popped }) => [text, popped]), [['sand', true]]);
-  await pass(pictureMs);
   game.guess('Tom', 'croissant');
+  assert.equal(game.tvView().balloons.length, 0, 'a decoy waits for the judge');
   await flush();
-  assert.equal(game.phase, 'playing');
-  assert.equal(game.tvView().balloons.length, 1);
+  assert.equal(game.tvView().balloons.length, 0);
   assert.equal(game.phoneView('Tom').guess.verdict, 'tooTrue');
-  assert.equal(score('Tom'), 50);
+  assert.equal(game.guess('Tom', 'sand'), null, 'another decoy is allowed');
+  await flush();
+  assert.deepEqual(game.tvView().balloons.map(({ text, popped }) => [text, popped]), [['sand', false]]);
+  await pass(popMs);
+  assert.deepEqual(game.tvView().balloons.map(({ popped }) => popped), [true]);
 });
 
 test('Double, Whisper and the last round change the points', async () => {
@@ -201,7 +285,7 @@ test('Double, Whisper and the last round change the points', async () => {
   assert.equal(game.phoneView('Léa').whisper, 'w1');
   assert.equal(game.phoneView('Tom').whisper, null);
   game.guess('Léa', 'croissant');
-  await flush();
+  await pass(pictureMs);
   assert.equal(score('Léa'), 50);
 
   await pass(revealMs);
@@ -213,7 +297,7 @@ test('Double, Whisper and the last round change the points', async () => {
   await pass(introMs);
   assert.equal(game.whisper('Léa'), 'You have already played your Whisper.');
   game.guess('Tom', 'croissant');
-  await flush();
+  await pass(pictureMs);
   assert.equal(score('Tom'), 400); // 100, final round, doubled
   assert.equal(game.phoneView('Tom').jokers.double, 'used');
 });
@@ -253,7 +337,7 @@ test('the game waits for the first two pictures, and holds a picture until the n
   assert.equal(game.phase, 'intro');
   await pass(introMs); await pass(pictureMs); await pass(pictureMs);
   assert.deepEqual([game.frame, game.tvView().drying], [1, true]);
-  assert.equal(game.guess('Léa', 'sand'), null, 'guessing stays open while the paint dries');
+  assert.equal(game.guess('Léa', 'sand'), 'Wait for the next picture.');
   round.pictures[2] = 'p3';
   onProgress();
   assert.deepEqual([game.frame, game.tvView().drying], [2, false]);
@@ -280,7 +364,7 @@ test('an interrupted game continues at the next round with scores, jokers and gu
   await first.toRound();
   first.game.whisper('Léa');
   first.game.guess('Léa', 'croissant');
-  await flush();
+  await pass(pictureMs);
   first.game.stop();
 
   const second = table(['Léa', 'Tom'], { overrides: { rounds: 4 }, saved });
@@ -295,18 +379,20 @@ test('an interrupted game continues at the next round with scores, jokers and gu
   assert.equal(second.game.continue(), false, 'a finished game cannot be continued');
 });
 
-test('pausing stops the clock and the guesses, and a win waits for the game to resume', async () => {
+test('pausing stops the clock and the guesses, and the picture ends only after resuming', async () => {
   const { game, slow, toRound } = table(['Léa', 'Tom']);
   await toRound();
-  await pass(4000);
+  await pass(8000);
   game.guess('Léa', 'slow');
   game.pause();
   await pass(60_000);
   slow.get('slow')('correct');
   await flush();
-  assert.deepEqual([game.phase, game.frame, game.tvView().remaining], ['playing', 0, pictureMs - 4000]);
+  assert.deepEqual([game.phase, game.frame, game.tvView().remaining], ['playing', 0, pictureMs - 8000]);
   assert.equal(game.guess('Tom', 'x'), 'The game is paused.');
   game.resume();
+  assert.equal(game.phase, 'playing');
+  await pass(pictureMs - 8000);
   assert.equal(game.phase, 'reveal');
 });
 
@@ -331,12 +417,22 @@ test('twists change the rules they announce', async () => {
     await pass(settings.twistMs);
     await act(t);
   };
-  await play('free', async ({ game, score }) => { game.guess('Tom', 'x'); await flush(); assert.equal(score('Tom'), 100); });
-  await play('risky', async ({ game, score }) => { game.guess('Tom', 'x'); await flush(); assert.equal(score('Tom'), 80); });
-  await play('warmth', async ({ game, score }) => { game.guess('Léa', 'bread'); await flush(); assert.equal(score('Léa'), 10); });
-  await play('jackpot', async ({ game, score }) => { game.guess('Léa', 'croissant'); await flush(); assert.equal(score('Léa'), 200); });
-  await play('bounty', async ({ game, score }) => { game.guess('Léa', 'croissant'); await flush(); assert.deepEqual([score('Léa'), score('Tom')], [120, 80]); });
-  await play('secret', async ({ game }) => { game.guess('Léa', 'bread'); assert.equal(game.tvView().balloons[0].text, '???'); });
+  await play('warmth', async ({ game, score }) => {
+    game.guess('Léa', 'bread');
+    await flush();
+    assert.equal(score('Léa'), 0, 'a higher score would tell before the balloon pops');
+    await pass(popMs);
+    assert.equal(score('Léa'), 10);
+  });
+  await play('jackpot', async ({ game, score }) => { game.guess('Léa', 'croissant'); await pass(pictureMs); assert.equal(score('Léa'), 200); });
+  await play('generous', async ({ game, score }) => { game.guess('Léa', 'croissant'); game.guess('Zoé', 'croissant'); await pass(pictureMs); assert.deepEqual([score('Léa'), score('Zoé')], [100, 100]); });
+  await play('comedy', async ({ game, score }) => { game.guess('Léa', 'croissant'); game.guess('Zoé', 'funny'); await pass(pictureMs); assert.deepEqual([score('Léa'), score('Zoé')], [100, 100]); });
+  await play('french', async ({ game }) => {
+    game.guess('Tom', 'bread');
+    assert.equal(game.tvView().balloons.length, 0, 'the top two may be right in the wrong language, so their words wait for the judge');
+    await flush();
+    assert.equal(game.tvView().balloons.length, 1);
+  });
   await play('fast', async ({ game }) => { assert.equal(game.tvView().duration, pictureMs * 0.6); });
 });
 

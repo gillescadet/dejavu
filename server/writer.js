@@ -52,7 +52,7 @@ const SCHEMA = (twist) => ({
 function difficulty(history) {
   const recent = history.slice(-3);
   if (!recent.length) return 'This is the opening round. Make it welcoming: easy to medium, with a delightful first painting.';
-  const lines = recent.map(({ answer, solvedOnPicture, wrongGuesses }) => `- ${answer}: ${solvedOnPicture ? `found on painting ${solvedOnPicture}` : 'nobody found it'}, ${wrongGuesses} wrong guesses`);
+  const lines = recent.map(({ answer, solvedOnPicture, foundBy, players, wrongGuesses }) => `- ${answer}: ${solvedOnPicture ? `found on painting ${solvedOnPicture} by ${foundBy} of ${players} players` : 'nobody found it'}, ${wrongGuesses} wrong guesses`);
   const average = recent.reduce((sum, { solvedOnPicture }) => sum + (solvedOnPicture ?? 5.5), 0) / recent.length;
   const advice = average < 2 ? 'They are finding answers too fast. Go clearly harder: a less expected answer and vaguer paintings 1 to 3.'
     : average < 3 ? 'They are quick. Go a little harder.'

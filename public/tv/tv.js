@@ -14,6 +14,15 @@ const LIGHTS_PER_PICTURE = 13;
 const RING = ['#FFD84D', '#FF9A3C', '#FF9EC4', '#A9DDF7'];
 const BALLOONS = ['#FF9EC4', '#A9DDF7', '#FF9A3C', '#FFD84D', '#FFFFFF'];
 const COLUMNS = [['#FFD84D', '#0B2C3D'], ['#FF9A3C', '#0B2C3D'], ['#FF9EC4', '#0B2C3D'], ['#0C4A44', '#FFFFFF'], ['#FFFFFF', '#0B2C3D'], ['#C4213C', '#FFFFFF']];
+// How big balloons are and where they rest on each side of the picture, so that every guess
+// of a full table can be read at once. [x, y] within a side; the right side mirrors the left.
+const LAYOUTS = [
+  { players: 6, width: 186, places: [[12, 10], [28, 205], [12, 400]] },
+  { players: 8, width: 150, places: [[2, 10], [74, 140], [2, 270], [74, 400]] },
+  { players: 12, width: 124, places: [[2, 8], [102, 88], [2, 178], [102, 258], [2, 348], [102, 428]] },
+  { players: Infinity, width: 110, places: [0, 1, 2, 3, 4].flatMap((row) => [[2, 6 + row * 118], [114, 6 + row * 118]]) },
+];
+const PRIZES = { funniest: ['Funniest answer', '😂'], silliest: ['Silliest answer', '🤪'] };
 const KINDS = { person: 'It’s a person', place: 'It’s a place', thing: 'It’s a thing' };
 const QUIPS = [
   'Mixing the colours…', 'Please do not lick the paint.', 'The painter asks for one more cookie.',
@@ -264,9 +273,13 @@ function renderPlaying(previous) {
   $('roundText').textContent = `${view.final ? 'Last round, double points' : `Round ${view.number} of ${view.total}`}\nPicture ${frame + 1} of ${frames}`;
   $('rule').textContent = twist ? `${twist.title}: ${twist.text}` : '';
   for (const guess of view.balloons) {
-    if (!balloons.has(guess.id)) launch(guess);
-    if (guess.popped) balloons.get(guess.id).popAt ??= Math.max(performance.now(), balloons.get(guess.id).born + 2300);
+    if (!balloons.has(guess.id) && !guess.popped) launch(guess);
+    const balloon = balloons.get(guess.id);
+    if (guess.popped && balloon) balloon.popAt ??= Math.max(performance.now(), balloon.born + 900);
   }
+  // A guess the referee could not read floats away instead of popping: it may have been right.
+  const listed = new Set(view.balloons.map(({ id }) => id));
+  for (const [id, balloon] of balloons) if (!listed.has(id)) balloon.leftAt ??= performance.now();
   if (previous?.phase === 'playing' && previous.frame !== frame) lastTick = null;
 }
 
@@ -298,8 +311,10 @@ function drawClock() {
   if (view.phase === 'playing') {
     drawRing(left);
     const isLast = view.nextValue === null;
-    $('nextText').textContent = view.drying ? 'The next picture\nis still drying…' : `${isLast ? 'The answer' : plural(view.nextValue, 'point')} in\n${plural(seconds, 'second')}`;
-    if (seconds <= 3 && seconds > 0 && seconds !== lastTick && !view.paused) {
+    $('nextText').textContent = view.drying ? 'The next picture\nis still drying…' : view.closing ? 'Checking the\nlast balloons…' : `${isLast ? 'The answer' : plural(view.nextValue, 'point')} in\n${plural(seconds, 'second')}`;
+    // Ticks just before the wrong balloons start to pop.
+    const share = view.duration ? left / view.duration : 0;
+    if (share > 0.3 && share <= 0.55 && seconds !== lastTick && !view.paused && !view.closing) {
       lastTick = seconds;
       sound.tick();
     }
@@ -310,16 +325,19 @@ function drawClock() {
 
 function launch(guess) {
   const player = findPlayer(guess.playerId) ?? { id: guess.playerId, name: guess.name, avatar: null, hasSelfie: true };
+  const { width, places } = LAYOUTS.find((layout) => view.players.length <= layout.players);
   const flying = [...balloons.values()].filter(({ gone }) => !gone);
-  const width = flying.length < 4 ? 186 : flying.length < 8 ? 158 : 132;
-  // Six resting places beside the picture; take the emptiest.
-  const places = [0, 1, 2, 3, 4, 5].map((place) => ({ place, crowd: flying.filter((other) => other.place === place).length + Math.random() * 0.5 }));
-  const { place } = places.sort((a, b) => a.crowd - b.crowd)[0];
+  const crowd = (test) => flying.filter(test).length;
+  // The emptier side first, then a free place on it, at random.
+  const side = Math.sign(crowd((other) => other.side === 0) - crowd((other) => other.side === 1)) || Math.random() - 0.5;
+  const right = side > 0 ? 1 : 0;
+  const place = places.map((_, index) => index).sort(() => Math.random() - 0.5)
+    .sort((a, b) => crowd((other) => other.side === right && other.place === a) - crowd((other) => other.side === right && other.place === b))[0];
   const color = BALLOONS[Math.max(0, view.players.findIndex(({ id }) => id === player.id)) % BALLOONS.length];
 
   const element = make('div', 'balloon');
   element.style.setProperty('--w', `${width}px`);
-  element.style.setProperty('--text', `${width * (guess.text.length > 22 ? 0.085 : guess.text.length > 11 ? 0.105 : 0.13)}px`);
+  element.style.setProperty('--text', `${width * (guess.text.length > 22 ? 0.1 : guess.text.length > 11 ? 0.12 : 0.145)}px`);
   const skin = make('div', 'skin');
   skin.style.background = color;
   skin.append(face(player), make('strong', '', guess.text), make('small', '', guess.name));
@@ -327,10 +345,9 @@ function launch(guess) {
   element.insertAdjacentHTML('beforeend', `<svg class="string" aria-hidden="true" viewBox="0 0 94 60"><path d="M37 11L47 0L57 11Z" fill="${color}"/><path d="M47 11C33 26 61 40 47 58" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/></svg>`);
   $('balloons').append(element);
 
-  const room = 226 - width;
-  const x = (place % 2 === 0 ? 4 : 1280 - 4 - 226) + Math.random() * room;
-  const y = 14 + Math.floor(place / 2) * 168 + Math.random() * 40;
-  balloons.set(guess.id, { element, player, color, width, place, x, y, phase: Math.random() * 6, born: performance.now(), popAt: null, gone: false });
+  const [inset, y] = places[place];
+  const x = right ? 1280 - width - inset : inset;
+  balloons.set(guess.id, { element, player, color, width, side: right, place, x, y, phase: Math.random() * 6, born: performance.now(), popAt: null, gone: false });
 }
 
 function drawBalloons(now) {
@@ -338,8 +355,10 @@ function drawBalloons(now) {
     if (balloon.gone || balloon.held) continue;
     const age = (now - balloon.born) / 1000;
     const arrival = 1 - (1 - Math.min(1, age / 1.3)) ** 3;
-    const x = balloon.x + Math.sin(age * 1.3 + balloon.phase) * 7;
-    const y = 740 + (balloon.y - 740) * arrival - Math.max(0, age - 1.3) * 7 + Math.sin(age * 1.7 + balloon.phase) * 6;
+    const away = balloon.leftAt ? ((now - balloon.leftAt) / 1000) ** 2 * 260 : 0;
+    if (away > 1000) { balloon.gone = true; balloon.element.remove(); continue; }
+    const x = balloon.x + Math.sin(age * 1.3 + balloon.phase) * 4;
+    const y = 740 + (balloon.y - 740) * arrival + Math.sin(age * 1.7 + balloon.phase) * 5 - away;
     balloon.element.style.transform = `translate(${x}px, ${y}px) rotate(${Math.sin(age * 1.3 + balloon.phase) * 3}deg)`;
     balloon.at = { x, y };
     if (balloon.popAt && now >= balloon.popAt) popBalloon(balloon);
@@ -367,6 +386,13 @@ function popBalloon(balloon) {
   ], { duration: 1300 }).onfinish = () => fallen.remove();
 }
 
+// The balloon did not pop: it was right.
+function gild(balloon, index) {
+  balloon.element.classList.add('gold');
+  if (balloon.at) effects.pop(balloon.at.x + balloon.width / 2, balloon.at.y + balloon.width * 0.55, '#FFD84D');
+  sound.found(index);
+}
+
 function clearBalloons() {
   balloons.clear();
   $('balloons').replaceChildren();
@@ -375,58 +401,107 @@ function clearBalloons() {
 // ---- Reveal
 
 async function renderReveal() {
-  if (showing) return;
+  if (showing) return renderPrizes();
   const { result } = view;
   showing = result;
-  const { winner, subject } = result;
+  const { winner, finders, subject } = result;
+  for (const prizes of document.querySelectorAll('.prizes')) prizes.replaceChildren();
+  const animated = scene === 'playing' && !calm;
+  sound.stop();
+  if (animated) {
+    const right = new Set(finders.map(({ guessId }) => guessId));
+    for (const [id, balloon] of balloons) if (!right.has(id)) balloon.popAt ??= performance.now();
+  }
+
   if (!winner) {
     $('nobodyTitle').textContent = subject ? 'Nobody recognised you!' : 'Nobody got it!';
     $('nobodyPicture').src = result.picture;
     showSubject($('nobody'), subject);
     $('nobodyAnswer').textContent = result.answer;
-    $('nobodyExtra').textContent = subject ? `${subject.name} hid a little too well. No points for anyone!` : '';
+    $('nobodyExtra').textContent = subject ? `${subject.name} hid a little too well` : '';
+    if (animated) await wait(700);
+    if (showing !== result) return;
     sound.nobody();
-    return enter('nobody');
+    enter('nobody');
+    return renderPrizes();
   }
 
+  const others = finders.slice(1);
   $('winFace').replaceChildren(face(findPlayer(winner.id)));
-  $('winTitle').textContent = `${winner.name}\ngot it!`;
-  $('winTitle').style.whiteSpace = 'pre-line';
-  $('winTitle').style.setProperty('--big', `${winner.name.length > 11 ? 68 : winner.name.length > 7 ? 88 : 108}px`);
+  $('winTitle').textContent = `${winner.name}\n${others.length ? 'was first!' : 'got it!'}`;
+  $('winTitle').style.setProperty('--big', `${winner.name.length > 11 ? 60 : winner.name.length > 7 ? 76 : 92}px`);
   $('winPoints').textContent = `${plural(winner.points, 'point')} on picture ${winner.frame + 1}`;
-  $('winExtra').textContent = [
-    subject && (subject.points ? `${subject.name} earns ${subject.points} for hiding well` : `${subject.name} was found at once: no points`),
-    result.robbed?.points > 0 && `${result.robbed.points} of them stolen from ${result.robbed.name}`,
-  ].filter(Boolean).join('. ');
+  $('winOthers').replaceChildren(...(others.length ? [make('span', 'label', 'Also right'), ...others.map((other) => {
+    const item = make('span', 'other');
+    item.append(face(findPlayer(other.id)), `+${other.points}`);
+    return item;
+  })] : []));
+  $('winOthers').classList.toggle('many', others.length > 8);
+  $('winExtra').textContent = subject ? (subject.points ? `${subject.name} earns ${subject.points} for hiding` : `${subject.name} was found at once`) : '';
   $('winPicture').src = result.picture;
   showSubject($('win'), subject);
   $('winAnswer').textContent = result.answer;
 
-  // The winning balloon floats to the middle, swells, and bursts into the win scene.
-  if (scene === 'playing' && !calm) {
+  // The balloons still flying turn to gold. The first one then floats to the middle, swells,
+  // and bursts into the win scene.
+  if (animated) {
+    await wait(350);
+    for (const [index, finder] of finders.entries()) {
+      if (showing !== result) return;
+      if (balloons.has(finder.guessId)) gild(balloons.get(finder.guessId), index);
+      await wait(Math.min(260, 1100 / finders.length));
+    }
+    await wait(650);
+    if (showing !== result) return;
     if (!balloons.has(winner.guessId)) launch({ id: winner.guessId, playerId: winner.id, name: winner.name, text: winner.text });
     const balloon = balloons.get(winner.guessId);
     balloon.held = true;
-    balloon.element.classList.add('chosen');
+    balloon.element.classList.add('chosen', 'gold');
     const from = balloon.at ?? { x: balloon.x, y: 740 };
     const x = 640 - balloon.width / 2;
     const y = 300 - balloon.width / 2;
-    sound.stop();
+    const size = 186 / balloon.width;
     sound.drumroll(1.3);
     await balloon.element.animate([
       { transform: `translate(${from.x}px, ${from.y}px)` },
-      { transform: `translate(${x}px, ${y}px) scale(1.7)`, offset: 0.75 },
-      { transform: `translate(${x}px, ${y}px) scale(2.5)` },
-    ], { duration: 1500, easing: 'ease-in-out', fill: 'forwards' }).finished;
+      { transform: `translate(${x}px, ${y}px) scale(${1.7 * size})`, offset: 0.75 },
+      { transform: `translate(${x}px, ${y}px) scale(${2.5 * size})` },
+    ], { duration: 1400, easing: 'ease-in-out', fill: 'forwards' }).finished;
   }
   if (showing !== result) return; // the host skipped ahead
   sound.pop();
   sound.fanfare();
   enter('win', 640, 300);
   effects.burst(640, 300);
+  renderPrizes();
   for (let i = 0; i < 10 && showing === result; i += 1) {
     effects.rain(10);
     await wait(450);
+  }
+}
+
+// The jury needs a moment, so its prizes join the win (or nobody) scene when they are ready.
+async function renderPrizes() {
+  if (scene !== 'win' && scene !== 'nobody') return;
+  const box = $(scene).querySelector('.prizes');
+  const { funniest, silliest } = view.result;
+  if (box.childElementCount || !(funniest || silliest)) return;
+  for (const [kind, prize] of Object.entries({ funniest, silliest })) {
+    if (!prize) continue;
+    const [title, emoji] = PRIZES[kind];
+    const card = make('div', `prize ${kind}`);
+    const portrait = make('div', 'portrait');
+    portrait.append(face(findPlayer(prize.id)), make('span', 'emoji', emoji));
+    const words = make('div', 'words');
+    words.append(make('h3', '', title), make('p', 'said', `“${prize.text}”`), make('p', 'who', `${prize.name} +${prize.points}`));
+    card.append(portrait, words);
+    box.append(card);
+  }
+  await wait(900); // after the scene has opened
+  for (const card of [...box.children]) {
+    card.classList.add('on');
+    sound.prize();
+    await wait(700);
   }
 }
 

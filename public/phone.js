@@ -169,25 +169,32 @@ function subjectMessage({ subjectShare }) {
   return ['Psst… it’s you!', `This round is about you. Keep a straight face, or send free decoys. The later they find you, the more you earn. If nobody does, you get nothing.${now}`, 'pink'];
 }
 
-function playingMessage({ guess, subject, sabotagedBy, value, ...rest }) {
+function playingMessage({ guess, subject, sabotagedBy, value, closing, ...rest }) {
   if (subject && !guess?.current) return subjectMessage(rest);
   if (sabotagedBy) return ['Sabotaged!', `${sabotagedBy} blocked you for this picture. Remember that.`, 'red'];
-  if (!guess?.current) return ['What do you see?', `Look at the TV. A right guess wins ${plural(value, 'point')} now.`];
-  const said = `“${guess.text}”`;
+  const said = `“${guess?.text}”`;
+  if (!guess?.current) {
+    if (closing) return ['Time’s up!', 'Checking the last balloons…', 'ice'];
+    const warm = guess?.verdict === 'warm' ? `You were warm with ${said}. ` : '';
+    return ['What do you see?', `${warm}The first right answer wins ${plural(value, 'point')}, the others half. No idea? Be funny!`];
+  }
   return {
     warm: ['You’re warm!', `${said} is close. Only you can see this.`, 'gold'],
     wrong: ['Pop!', `It’s not ${said}. Try again on the next picture.`, 'red'],
-    french: ['Presque !', `${said} is right, but you must say it in French!`, 'gold'],
+    french: ['En français !', `You must answer in French. Quick, try ${said} again!`, 'gold'],
     decoy: ['Nicely done', `${said} is flying on the TV. They suspect nothing.`, 'pink'],
-    tooTrue: ['Careful!', `${said} would give you away, so the TV did not show it.`, 'red'],
-    void: ['Lost in the snow', 'The referee missed that one. It cost you nothing.', 'ice'],
-  }[guess.verdict] ?? ['Up it goes!', `${said} is flying on the TV…`, 'ice'];
+    tooTrue: ['Careful!', `${said} would give you away, so the TV did not show it. Try another.`, 'red'],
+    void: ['Lost in the snow', `The referee missed ${said}. Send it again!`, 'ice'],
+  }[guess.verdict] ?? (closing ? ['Still flying…', `${said} has not popped. Fingers crossed!`, 'ice'] : ['Up it goes!', `${said} is flying on the TV. Will it pop?`, 'ice']);
 }
 
-function revealMessage({ answer, winner, won, subject, gain }) {
-  const points = gain > 0 ? `You earn ${plural(gain, 'point')}.` : gain < 0 ? `You lose ${plural(-gain, 'point')} this round.` : '';
-  if (won) return ['You got it!', `${answer}\n${points}`, 'pink'];
-  if (subject) return winner ? [`${winner} found you!`, gain ? `Well hidden. ${points}` : 'That was quick! No points this time.', 'pink'] : ['Too well hidden!', 'Nobody found you, so nobody scores.', 'ice'];
+function revealMessage({ answer, winner, prize, text, subject, gain }) {
+  const points = gain > 0 ? `You earn ${plural(gain, 'point')}.` : '';
+  if (prize === 'first') return ['You got it first!', `${answer}\n${points}`, 'pink'];
+  if (prize === 'right') return ['You got it too!', `${answer}\n${points}`, 'pink'];
+  if (prize === 'funniest') return ['Funniest answer!', `“${text}” made the jury laugh.\n${points}`, 'gold'];
+  if (prize === 'silliest') return ['Silliest answer!', `“${text}”. Gloriously wrong!\n${points}`, 'gold'];
+  if (subject) return winner ? [`${winner} found you!`, gain ? `Well hidden. ${points}` : 'That was quick! No points this time.', 'pink'] : ['Too well hidden!', 'Nobody found you, so you earn nothing this time.', 'ice'];
   return [winner ? `${winner} got it!` : 'Nobody got it!', `${answer}\n${points}`, 'ice'];
 }
 
@@ -240,7 +247,7 @@ setInterval(() => {
   const left = view.paused ? view.remaining : Math.max(0, endsAt - performance.now());
   const seconds = Math.ceil(left / 1000);
   $('clockBar').style.width = `${view.duration ? (left / view.duration) * 100 : 0}%`;
-  $('clockText').textContent = seconds === 0
-    ? 'The next picture is on its way…'
+  $('clockText').textContent = seconds === 0 || view.closing
+    ? 'Time’s up!'
     : view.nextValue === null ? `The answer in ${plural(seconds, 'second')}` : `Next picture in ${plural(seconds, 'second')}, worth ${view.nextValue}`;
 }, 100);

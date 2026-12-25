@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { Archive } from '../server/archive.js';
 import { Host } from '../server/host.js';
+import { createJury } from '../server/jury.js';
 import { ENOUGH, Interviewer, MAX_QUESTIONS } from '../server/interviewer.js';
 import { Media } from '../server/media.js';
 import { Supply } from '../server/supply.js';
@@ -113,4 +114,12 @@ test('the host never knows the answer while a round is played, and a muted host 
   await until(() => shown.length === 1);
   assert.match(prompts[0], /Tom guessed: "a sofa"/);
   assert.deepEqual([spoken, shown[0].file], [0, null]);
+});
+
+test('the jury ranks guesses by number, ignoring numbers that do not exist', async () => {
+  const guesses = [{ id: 11, text: 'a sofa' }, { id: 12, text: 'Mars' }];
+  const juryWith = (reply) => createJury({ model: 'test', ask: async () => reply });
+  assert.deepEqual(await juryWith('funniest: 2, 9, 1\nsilliest: 1')({ answer: 'A snail', guesses }), { funniest: [12, 11], silliest: [11] });
+  assert.deepEqual(await juryWith('**Funniest:** 1\n**Silliest:**')({ answer: 'A snail', guesses }), { funniest: [11], silliest: [] });
+  await assert.rejects(juryWith('They are all lovely!')({ answer: 'A snail', guesses }));
 });

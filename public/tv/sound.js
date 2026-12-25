@@ -83,6 +83,16 @@ export class Sound {
     [0, 4, 7].forEach((step, i) => this.#tone({ from: note(C + 12 + step), at: i * 0.07, length: 0.22, gain: 0.35, type: 'triangle' }));
   }
 
+  // A balloon turns out to be right: a bright ping, higher for each one.
+  found(index = 0) {
+    [0, 7, 12].forEach((step, i) => this.#tone({ from: note(C + 12 + Math.min(index, 8) * 2 + step), at: i * 0.06, length: 0.4, gain: 0.3, type: 'triangle' }));
+    this.#hiss({ length: 0.5, gain: 0.12, type: 'highpass', from: 6000, to: 9000 });
+  }
+
+  prize() {
+    [[0, 7], [0.1, 7], [0.2, 9], [0.32, 12], [0.44, 16]].forEach(([at, step]) => this.#tone({ from: note(C + 12 + step), at, length: 0.22, gain: 0.28, type: 'square', soft: true }));
+  }
+
   inflate() {
     this.#tone({ from: 180, to: 620, length: 0.35, gain: 0.35, type: 'triangle' });
     this.#hiss({ length: 0.35, gain: 0.18, from: 600, to: 2600 });

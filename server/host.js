@@ -13,18 +13,19 @@ You get one event. Reply with exactly what you say out loud: one sentence, or tw
 const RULES = [
   'Mesdames et messieurs, welcome to Déjà Vu! While our painter looks for a brush, here is how to play.',
   'Look at the picture on this screen. At first, it could be a thousand things. Then it gets clearer.',
-  'Guess on your phone, in English or in French. You get one guess per picture.',
-  'Be quick! The first right answer wins one hundred points, then eighty, sixty, and forty.',
-  'A wrong guess costs ten points. But if you are warm, it is free, and only you will know.',
+  'Guess on your phone, in English or in French. One guess per picture, and it flies up here for everyone to see.',
+  'After seven seconds, the wrong balloons pop. The ones still flying at the end are right!',
+  'The first right answer wins one hundred points, then eighty, sixty, and forty. The other right answers win half.',
+  'No idea? Be funny! The funniest answer and the silliest answer win points too. And a wrong guess costs nothing.',
   'You have three jokers. Double, for twice the points. Whisper, for a secret clue. And Sabotage, to block a rival!',
   'And beware... some rounds are about one of you.',
   'Now, let us see what the painter has made for us.',
 ];
 const PICTURES = [
   null,
-  ['A new picture! Eighty points.', 'Look again. Eighty points now.', 'Second picture. Anyone?'],
-  ['Sixty points. Look closely.', 'Picture three. It is getting warmer in here.', 'Sixty points on the table!'],
-  ['Last picture! Forty points.', 'Last chance, everyone!', 'Forty points. Now or never!'],
+  ['A new picture!', 'Look again.', 'Second picture. Anyone?'],
+  ['Look closely.', 'Picture three. It is getting warmer in here.', 'Nobody yet? Picture three!'],
+  ['Last picture!', 'Last chance, everyone!', 'Now or never!'],
 ];
 const ORDINALS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 // One is drawn for each improvised line, so that the host never settles into a pattern.
@@ -62,7 +63,7 @@ export class Host {
     this.#show = show;
     game.on('moment', (moment) => {
       const { type, ...details } = moment;
-      const handler = { start: this.#start, waiting: null, intro: this.#intro, picture: this.#picture, miss: this.#miss, sabotage: this.#sabotage, reveal: this.#reveal, leaderboard: this.#leaderboard, podium: this.#podium }[type];
+      const handler = { start: this.#start, waiting: null, intro: this.#intro, picture: this.#picture, miss: this.#miss, sabotage: this.#sabotage, reveal: this.#reveal, prizes: this.#prizes, leaderboard: this.#leaderboard, podium: this.#podium }[type];
       handler?.call(this, details).catch((error) => console.error('The host lost the thread:', error.message));
     });
   }
@@ -105,16 +106,28 @@ export class Host {
     await this.#say(pick([`${by} has just sabotaged ${target}! And they call this a family.`, `Sabotage! ${by} blocks ${target} on the next picture.`, `${target}, look away. ${by} has sabotaged you!`]), NORMAL, { scene: this.#sequence });
   }
 
-  async #reveal({ answer, winner, subject, robbed }) {
+  async #reveal({ answer, winner, finders, subject }) {
     const scene = (this.#sequence += 1);
     const facts = [`The round is over. The answer was ${JSON.stringify(answer)}.`];
     if (subject) facts.push(`${subject.name} is a guest at this table: the whole round was about them.`);
-    if (winner) facts.push(`${winner.name} got it on picture ${winner.frame + 1} of 4 and wins ${winner.points} points. Name the winner and the answer.`);
+    if (winner) facts.push(`${winner.name} was the first to get it, on picture ${winner.frame + 1} of 4, and wins ${winner.points} points. ${finders.length > 1 ? `${finders.length - 1} more got it on the same picture. ` : ''}Name the winner and the answer.`);
     else facts.push('Nobody got it. Name the answer.');
-    if (robbed?.points) facts.push(`${winner.name} also takes ${robbed.points} points from ${robbed.name}.`);
-    const line = await this.#improvise(`${facts.join(' ')} Speak ${pick(ANGLES)}.`);
+    // The TV takes about three seconds to open the winner's screen. The answer must not be heard before it.
+    const [line] = await Promise.all([this.#improvise(`${facts.join(' ')} Speak ${pick(ANGLES)}.`), wait(winner ? 2800 : 500)]);
     const plain = winner ? `${winner.name} got it! The answer was ${answer}.` : `Nobody got it! The answer was ${answer}.`;
     await this.#say(line ?? plain, HIGH, { scene });
+  }
+
+  // Follows the reveal, and lets it finish first.
+  async #prizes({ funniest, silliest }) {
+    const scene = this.#sequence;
+    const lines = [
+      funniest && pick([`The funniest answer comes from ${funniest.name}: ${funniest.text}!`, `The jury is still laughing at ${funniest.name}: ${funniest.text}!`]),
+      silliest && pick([`And the silliest, by ${silliest.name}: ${silliest.text}!`, `And the silliest answer of all: ${silliest.text}. Bravo, ${silliest.name}!`]),
+    ].filter(Boolean);
+    await wait(5000); // the reveal line starts about three seconds into the scene
+    await wait(Math.max(0, this.#busyUntil - Date.now()) + 200);
+    await this.#say(lines.join(' '), HIGH, { scene });
   }
 
   async #leaderboard({ rows, final }) {

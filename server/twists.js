@@ -3,10 +3,8 @@
 export const TWISTS = {
   french: { title: 'En français !', text: 'The top two must answer in French.' },
   jackpot: { title: 'Jackpot', text: 'The first picture is worth double.' },
-  free: { title: 'Free for all', text: 'Wrong guesses cost nothing. Go wild!' },
-  risky: { title: 'Thin ice', text: 'Wrong guesses cost twice as much.' },
-  secret: { title: 'Top secret', text: 'Your guesses stay hidden on the TV.' },
   fast: { title: 'Hurry up!', text: 'The pictures change much faster.' },
-  bounty: { title: 'Robin Hood', text: 'Win this round and take 20 points from the leader.' },
   warmth: { title: 'Warm hearts', text: 'Every warm guess earns 10 points.' },
+  comedy: { title: 'Comedy night', text: 'The funniest answer wins as much as the first right one.' },
+  generous: { title: 'Generous Santa', text: 'Every right answer wins full points.' },
 };

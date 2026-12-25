@@ -11,6 +11,7 @@ import { Host } from './host.js';
 import { Hub, send } from './hub.js';
 import { Interviewer } from './interviewer.js';
 import { createJudge } from './judge.js';
+import { createJury } from './jury.js';
 import { Media } from './media.js';
 import { isLocal, isSameOrigin, lanAddress, localName } from './network.js';
 import { paint as paintWithCodex } from './painter.js';
@@ -55,9 +56,10 @@ export async function startServer({
   const write = createWriter({ ask, model: settings.models.writer });
   const supply = new Supply({ write, paint, archive: new Archive(dataDir), media });
   const judge = createJudge({ ask, model: settings.models.judge });
+  const jury = createJury({ ask, model: settings.models.jury });
   const progressFile = path.join(dataDir, 'game.json');
   const saved = existsSync(progressFile) ? JSON.parse(readFileSync(progressFile, 'utf8')) : null;
-  const game = new Game({ players, settings, supply, judge, saved, isConnected: (id) => hub.isConnected(id) });
+  const game = new Game({ players, settings, supply, judge, jury, saved, isConnected: (id) => hub.isConnected(id) });
   game.on('progress', (progress) => {
     if (progress) writeFileSync(progressFile, JSON.stringify(progress));
     else rmSync(progressFile, { force: true });
