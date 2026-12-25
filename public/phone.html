@@ -26,6 +26,16 @@
     <div class="track"><div id="clockBar"></div></div>
   </section>
 
+  <!-- Above the panel, so that an open keyboard does not cover them. -->
+  <form id="guessForm" autocomplete="off" hidden>
+    <label for="guess" id="guessLabel">What is it?</label>
+    <input id="guess" type="text" maxlength="40" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <button type="submit" class="big" id="send">Send my balloon</button>
+  </form>
+
+  <p class="secret" id="whisperText" hidden></p>
+  <p class="secret" id="hintText" hidden></p>
+
   <section class="panel" id="panel" aria-live="polite">
     <h1 id="title">Déjà Vu</h1>
     <p id="text">Connecting…</p>
@@ -50,16 +60,6 @@
     </form>
     <p id="interviewDone">Your secrets are safe with the painter. One round will be about you. Act surprised!</p>
   </section>
-
-
-  <form id="guessForm" autocomplete="off" hidden>
-    <label for="guess" id="guessLabel">What is it?</label>
-    <input id="guess" type="text" maxlength="40" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false">
-    <button type="submit" class="big" id="send">Send my balloon</button>
-  </form>
-
-  <p class="secret" id="whisperText" hidden></p>
-  <p class="secret" id="hintText" hidden></p>
 
   <section id="jokers" hidden>
     <h2>Your jokers</h2>

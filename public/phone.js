@@ -48,6 +48,7 @@ $('guessForm').onsubmit = (event) => {
   act({ type: 'guess', text });
   $('guess').value = '';
 };
+$('send').onmousedown = (event) => event.preventDefault(); // keeps the keyboard open
 $('ready').onclick = () => act({ type: 'ready' });
 $('double').onclick = () => act({ type: 'double' });
 $('whisper').onclick = () => act({ type: 'whisper' });
@@ -135,7 +136,7 @@ function render(next) {
   if (!playing && $('victims').open) $('victims').close();
 
   if (playing) {
-    $('guess').disabled = Boolean(next.refusal);
+    // Only the button is blocked. Disabling the box would close the keyboard, and ten seconds are short.
     $('send').disabled = Boolean(next.refusal);
     $('send').textContent = next.subject ? 'Send a decoy' : 'Send my balloon';
     $('guessLabel').textContent = next.refusal ? next.refusal : next.french ? 'What is it, in French?' : { person: 'Who is it?', place: 'Where is it?', thing: 'What is it?' }[next.kind];
@@ -147,7 +148,7 @@ function render(next) {
 // What the panel says: [title, text, colour].
 function messageFor({ phase, player, rank, playing, paused, twist, subject, result, guess, ...rest }) {
   if (paused) return ['Paused', 'The host has paused the game.'];
-  if (phase === 'lobby') return [`You’re in, ${player.name}!`, 'Keep this page open. The game starts soon on the TV.', 'gold'];
+  if (phase === 'lobby') return [`You’re in, ${player.name}!`, 'Keep this page open. The game starts soon on the TV.\nTip: in your phone’s settings, let the screen stay on for 5 minutes.', 'gold'];
   if (phase === 'waiting') return ['Look at the TV', 'The painter is at work on the next round.', 'ice'];
   if (phase === 'intro') {
     if (subject) return subjectMessage(rest);
