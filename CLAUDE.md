@@ -17,6 +17,8 @@ node --test --test-name-pattern="unknown code"     # one test, by name
 
 Two icons on the Desktop, Déjà Vu Registration and Déjà Vu TV, open the pages in their own window and start the game if it is not running (`tools/open-page.sh`; its log is `data/game.log`). `tools/install-apps.sh` recreates them. A game started that way does not stop with the window: end it with `pkill -f server/index.js`.
 
+The TV page is also the single page the host asked for: its Registration button opens `/` in a frame on top of the game, and pauses a round in progress until the way back.
+
 `npm start` runs under `caffeinate`, so the Mac stays awake. Settings are read from `.env` at startup (names and defaults in `server/settings.js`): `ROUNDS`, `ADMIN_NAME`, `VOICE_ID`, durations, models.
 
 `data/` holds guests, scores, selfies, interviews, painted rounds, recorded voice lines, and `game.json` while a game is under way. Do not delete it: real guests may be in there. Tests use their own temporary folder.

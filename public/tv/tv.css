@@ -193,6 +193,8 @@ figcaption { font: 400 40px/1.05 var(--display); }
 #controls.on, #controls:focus-within { opacity: 1; }
 #controls button { height: 44px; padding: 0 18px; border-radius: 22px; background: #FFFFFF; color: var(--ink); font-size: 17px; }
 #controls #start, #controls #continue { background: var(--lemon); }
+#lobbyRegister { position: absolute; left: 50%; bottom: 24px; height: 60px; padding: 0 34px; translate: -50% 0; border-radius: 30px; background: var(--lemon); color: var(--ink-warm); font: 400 28px var(--display); }
+#registration, #registration iframe { position: fixed; inset: 0; z-index: 50; width: 100%; height: 100%; border: 0; background: var(--cranberry-deep); }
 #curtain { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; overflow: hidden; background: var(--cranberry-deep); color: var(--lemon); }
 #curtain span { font: 400 190px/1 var(--display); }
 #curtain small { font-size: 30px; font-weight: 800; color: #FFFFFF; }

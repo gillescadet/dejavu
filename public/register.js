@@ -30,6 +30,12 @@ connect({
   },
 });
 
+// Usually this page lies on top of the TV page. Opened on its own, it goes there instead.
+$('back').onclick = () => {
+  if (window.parent === window) location.assign('/tv');
+  else window.parent.postMessage('back to the game', location.origin);
+};
+
 $('shoot').onclick = () => {
   if (mode === 'camera') return takePhoto();
   if (mode === 'photo') mode = 'camera';

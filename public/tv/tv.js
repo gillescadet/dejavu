@@ -62,6 +62,30 @@ $('pause').onclick = () => host(view.paused ? 'resume' : 'pause');
 $('skip').onclick = () => host('skip');
 $('finish').onclick = () => { if (confirm('End the game now and show the podium?')) host('finish'); };
 $('mute').onclick = () => host('mute');
+$('register').onclick = openRegistration;
+$('lobbyRegister').onclick = openRegistration;
+addEventListener('message', ({ origin, data }) => { if (origin === location.origin && data === 'back to the game') closeRegistration(); });
+
+// Registration opens on top of the game, which keeps its sound and its place. It would hide
+// the pictures from the whole table, so a round in progress waits until the way back.
+let pausedForRegistration = false;
+function openRegistration() {
+  if (!$('registration').hidden) return;
+  if (view && !isIdle() && !view.paused) {
+    host('pause');
+    pausedForRegistration = true;
+  }
+  const page = Object.assign(document.createElement('iframe'), { src: '/', title: 'Registration' });
+  page.onload = () => page.contentWindow.focus();
+  $('registration').replaceChildren(page);
+  $('registration').hidden = false;
+}
+function closeRegistration() {
+  $('registration').replaceChildren(); // this also turns the camera off
+  $('registration').hidden = true;
+  if (pausedForRegistration && view.paused) host('resume');
+  pausedForRegistration = false;
+}
 $('curtain').onclick = () => {
   sound.unlock();
   sound.fanfare();
@@ -69,6 +93,7 @@ $('curtain').onclick = () => {
   updateMusic();
 };
 document.addEventListener('keydown', (event) => {
+  if (!$('registration').hidden) return;
   if (event.repeat || event.metaKey || event.ctrlKey || event.target.closest('button')) return;
   const key = event.key.toLowerCase();
   if (key === 'f') (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
