@@ -3,8 +3,8 @@ export function loadSettings(env = process.env) {
   const number = (name, fallback) => (env[name] && Number.isFinite(Number(env[name])) ? Number(env[name]) : fallback);
   return {
     admin: env.ADMIN_NAME || null, // this player gets the host controls on their phone
-    rounds: number('ROUNDS', 10),
-    pictureMs: number('PICTURE_SECONDS', 10) * 1000,
+    rounds: number('ROUNDS', 0), // 0: two per player, decided when the game starts
+    pictureMs: number('PICTURE_SECONDS', 15) * 1000,
     introMs: number('INTRO_SECONDS', 4) * 1000,
     twistMs: number('TWIST_SECONDS', 9) * 1000,
     revealMs: number('REVEAL_SECONDS', 13) * 1000,

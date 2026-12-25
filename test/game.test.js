@@ -6,7 +6,7 @@ import { loadSettings } from '../server/settings.js';
 
 const settings = { ...loadSettings({}), rounds: 3, twistEvery: 0 };
 const { pictureMs, introMs, revealMs, leaderboardMs } = settings;
-const popMs = pictureMs * 0.7; // when the first wrong balloon pops
+const popMs = pictureMs * 0.8; // when the first wrong balloon pops
 
 beforeEach(() => {
   mock.timers.reset();
@@ -106,7 +106,7 @@ test('the first right guess wins the picture, the others win half, and the round
   await toRound();
   await pass(pictureMs);
   assert.equal(game.guess('Léa', ' croissant '), null);
-  await pass(9000);
+  await pass(pictureMs - 1000);
   assert.equal(game.guess('Tom', 'croissant'), null, 'guessing stays open until the end of the picture');
   await flush();
   assert.equal(game.phase, 'playing');
@@ -413,6 +413,38 @@ test('a reset at any moment leads back to a clean lobby, and nothing left over r
   game.pause();
   game.reset();
   assert.deepEqual([game.phase, game.paused], ['lobby', false]);
+});
+
+test('a game has two rounds per player, at least six, and keeps that number after a restart', async () => {
+  const names = ['A', 'B', 'C', 'D', 'E'];
+  const big = table(names, { overrides: { rounds: 0 } });
+  assert.equal(big.game.tvView().total, 10, 'the lobby says how many are planned');
+  let saved;
+  big.game.on('progress', (progress) => { saved = progress; });
+  await big.toRound();
+  big.game.join('late');
+  assert.equal(big.game.tvView().total, 10, 'it does not change during a game');
+  for (let i = 0; i < 4; i += 1) await pass(pictureMs);
+  assert.equal(saved.total, 10);
+  const again = table(['A', 'B'], { overrides: { rounds: 0 }, saved });
+  again.game.continue();
+  assert.equal(again.game.tvView().total, 10);
+
+  const small = table(['A', 'B'], { overrides: { rounds: 0 } });
+  small.game.start();
+  assert.equal(small.game.tvView().total, 6);
+});
+
+test('round 1 waits while the rules are explained, until they end or the host skips', async () => {
+  for (const cutShort of ['release', 'skip']) {
+    const { game } = table(['Léa', 'Tom']);
+    game.on('moment', ({ type }) => { if (type === 'start') game.hold(); });
+    game.start();
+    await pass(introMs * 5);
+    assert.deepEqual([game.phase, game.tvView().briefing, game.phoneView('Léa').briefing], ['waiting', true, true]);
+    game[cutShort]();
+    assert.deepEqual([game.phase, game.tvView().briefing], ['intro', false]);
+  }
 });
 
 test('pausing stops the clock and the guesses, and the picture ends only after resuming', async () => {

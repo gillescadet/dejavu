@@ -1,10 +1,10 @@
 import { TWISTS } from './twists.js';
 
-const KINDS = ['person', 'place', 'thing'];
+export const KINDS = ['person', 'place', 'thing'];
 
 const SYSTEM = `You write rounds for Déjà Vu, a picture guessing game played at a Christmas dinner by a family of mixed ages who speak French and English.
 
-A round has one answer and five paintings. Players see painting 1 first, then a new one every ten seconds. Every painting is sharp and complete: what is vague is its meaning. The pleasure is the moment when a player realises that the strange first picture was the answer all along.
+A round has one answer and five paintings. Players see painting 1 first, then a new, clearer one every few seconds. Every painting is sharp and complete: what is vague is its meaning. The pleasure is the moment when a player realises that the strange first picture was the answer all along.
 
 The five paintings for the answer "a croissant":
 1. Golden ridges in low warm light with long shadows, stretching to the horizon. Everyone says desert dunes. It could be a thousand things.
@@ -24,7 +24,7 @@ Rules for the paintings:
 Choosing the answer:
 - Known to a ten-year-old and to a grandparent, in France and abroad. One precise thing with a short name, never a vague idea.
 - Suitable for children. For people: loved, uncontroversial figures, real or fictional.
-- Vary kind, era and theme from the earlier rounds. About one round in four may be about Christmas or winter.
+- Vary era and theme from the earlier rounds. About one round in four may be about Christmas or winter.
 
 Also write:
 - accept_en and accept_fr: every name a player might reasonably type, in each language, without articles.
@@ -32,13 +32,13 @@ Also write:
 - hint: one playful clue for the two players in last place, readable before painting 1. At most 14 words. It narrows things down without giving the answer.
 - answer: in English with its article if natural, as it will appear on screen ("A croissant", "The Eiffel Tower", "Charlie Chaplin").`;
 
-const SCHEMA = (twist) => ({
+const SCHEMA = (twist, kind) => ({
   type: 'object',
   additionalProperties: false,
   required: ['answer', 'kind', 'accept_en', 'accept_fr', 'pictures', 'whispers', 'hint', ...(twist ? ['twist'] : [])],
   properties: {
     answer: { type: 'string' },
-    kind: { type: 'string', enum: KINDS },
+    kind: { type: 'string', enum: [kind] },
     accept_en: { type: 'array', items: { type: 'string' }, minItems: 1 },
     accept_fr: { type: 'array', items: { type: 'string' }, minItems: 1 },
     pictures: { type: 'array', items: { type: 'string' }, minItems: 5, maxItems: 5 },
@@ -50,7 +50,7 @@ const SCHEMA = (twist) => ({
 
 // How the table is doing, in words the writer can act on.
 function difficulty(history) {
-  const recent = history.slice(-3);
+  const recent = history.filter(({ guest }) => !guest).slice(-3); // guests are easy or hard for other reasons
   if (!recent.length) return 'This is the opening round. Make it welcoming: easy to medium, with a delightful first painting.';
   const lines = recent.map(({ answer, solvedOnPicture, foundBy, players, wrongGuesses }) => `- ${answer}: ${solvedOnPicture ? `found on painting ${solvedOnPicture} by ${foundBy} of ${players} players` : 'nobody found it'}, ${wrongGuesses} wrong guesses`);
   const average = recent.reduce((sum, { solvedOnPicture }) => sum + (solvedOnPicture ?? 5.5), 0) / recent.length;
@@ -62,17 +62,27 @@ function difficulty(history) {
 }
 
 // Left alone, the writer comes back to the same few answers. Three themes drawn at random keep it exploring.
-const THEMES = [
-  'food and cooking', 'wild animals', 'pets and farm animals', 'famous monuments', 'cities', 'natural wonders', 'fairy tales', 'film and cartoon characters',
-  'painters and writers', 'musicians and singers', 'inventors and scientists', 'kings, queens and heroes of history', 'sport', 'toys and games', 'musical instruments',
-  'vehicles', 'the sea', 'space', 'the garden', 'the kitchen drawer', 'clothes', 'jobs', 'school', 'Christmas', 'winter', 'the circus', 'camping and holidays',
-  'inventions that changed the world', 'weather', 'insects and small creatures', 'things found in a grandparent’s attic', 'desserts', 'comic books',
-];
-const themes = () => [...THEMES].sort(() => Math.random() - 0.5).slice(0, 3).join('; ');
+const THEMES = {
+  person: [
+    'film and cartoon characters', 'fairy-tale characters', 'comic book heroes', 'painters and writers', 'musicians and singers', 'inventors and scientists',
+    'kings, queens and heroes of history', 'sports champions', 'explorers and adventurers', 'jobs everyone knows', 'Christmas and winter characters',
+  ],
+  place: [
+    'famous monuments', 'cities', 'countries and islands', 'natural wonders', 'castles and palaces', 'places in stories and films', 'holiday places and theme parks',
+    'places of everyday life, such as a bakery or a swimming pool', 'places in space', 'the seaside and the mountains', 'Christmas and winter places',
+  ],
+  thing: [
+    'food and cooking', 'desserts', 'wild animals', 'pets and farm animals', 'insects and small creatures', 'sea creatures', 'toys and games', 'musical instruments',
+    'vehicles', 'the garden', 'the kitchen drawer', 'clothes', 'sport', 'school', 'the circus', 'camping and holidays', 'inventions that changed the world', 'weather',
+    'things found in a grandparent’s attic', 'Christmas', 'winter',
+  ],
+};
+const themes = (kind) => [...THEMES[kind]].sort(() => Math.random() - 0.5).slice(0, 3).join('; ');
 
-// Returns write(context) -> the text of a round. `avoid` lists answers already used.
+// Returns write(context) -> the text of a round. `avoid` lists answers already used; `kind` is what to write about.
 export function createWriter({ ask, model }) {
-  return async function write({ subject, twist, usedTwists, history, avoid }) {
+  return async function write({ subject, twist, usedTwists, history, avoid, kind = 'thing' }) {
+    if (subject) kind = 'person';
     const parts = [];
     if (subject) {
       parts.push(
@@ -81,10 +91,8 @@ export function createWriter({ ask, model }) {
         'Build the journey from these facts, from a detail nobody would link to them to the combination only they could be. Their friends and family must be able to recognise them by painting 4. Never paint a person who could be taken for them, and never write their name in a description, a whisper or the hint. accept_en and accept_fr contain only their name.',
       );
     } else {
-      const kinds = history.slice(-2).map(({ kind }) => kind);
       parts.push(difficulty(history));
-      parts.push(`Look for the answer in one of these themes, and take a less obvious pick than the first that comes to mind: ${themes()}.`);
-      if (kinds.length === 2 && kinds[0] === kinds[1]) parts.push(`The last two answers were each a ${kinds[0]}. Choose another kind.`);
+      parts.push(`The answer must be a ${kind}. Look for it in one of these themes, and take a less obvious pick than the first that comes to mind: ${themes(kind)}.`);
       if (avoid.length) parts.push(`Never use these again, nor anything very close: ${avoid.join('; ')}.`);
     }
     if (twist) {
@@ -92,10 +100,10 @@ export function createWriter({ ask, model }) {
       parts.push(`Choose the twist that suits this round best:\n${choice.map(([id, { title, text }]) => `- ${id}: ${title}. ${text}`).join('\n')}`);
     }
 
-    const reply = await ask({ model, system: SYSTEM, prompt: parts.join('\n\n'), schema: SCHEMA(twist), timeoutMs: 75_000 });
+    const reply = await ask({ model, system: SYSTEM, prompt: parts.join('\n\n'), schema: SCHEMA(twist, kind), timeoutMs: 75_000 });
     return {
       answer: subject ? subject.name : reply.answer,
-      kind: subject ? 'person' : reply.kind,
+      kind,
       accept: subject ? { en: [subject.name], fr: [subject.name] } : { en: reply.accept_en, fr: reply.accept_fr },
       prompts: reply.pictures,
       whispers: reply.whispers,

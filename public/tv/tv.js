@@ -178,7 +178,7 @@ function renderLobby() {
   enter('lobby');
   const { players } = view;
   $('lobbyText').textContent = players.length
-    ? `${plural(players.length, 'player')} ready. Scan your code to join!`
+    ? `${plural(players.length, 'player')}, ${plural(view.total, 'round')}. Scan your code to join!`
     : 'Register on the MacBook, then scan your code';
   $('lobbyFaces').style.setProperty('--size', `${players.length <= 6 ? 150 : players.length <= 12 ? 118 : 92}px`);
   const known = new Set([...$('lobbyFaces').children].map(({ dataset }) => dataset.id));
@@ -243,6 +243,7 @@ function buildPaints() {
 function renderWaiting(previous) {
   if (scene !== 'waiting') {
     for (const paint of $('paints').children) paint.classList.remove('full');
+    showJokers(null);
     $('waitingTitle').textContent = view.number === 0 ? 'How to play' : 'The painter is at work';
     if (view.number === 0) $('waitingText').textContent = 'Phones at the ready…';
     else cycleQuips();
@@ -258,6 +259,17 @@ async function cycleQuips() {
   for (let i = 0; scene === 'waiting'; i += 1) {
     showWaitingText(lines[i % lines.length]);
     await wait(4500);
+  }
+}
+
+// While the host explains the jokers, their cards take the place of the baubles.
+function showJokers(current) {
+  if (current && $('jokerCards').hidden) sound.inflate();
+  $('jokerCards').hidden = !current;
+  $('paints').hidden = Boolean(current);
+  for (const card of $('jokerCards').children) {
+    card.classList.toggle('on', card.dataset.joker === current);
+    card.classList.toggle('off', current !== 'all' && card.dataset.joker !== current);
   }
 }
 
@@ -693,9 +705,10 @@ async function renderPodium() {
 // ---- Voice, captions and messages
 
 let captionTimer;
-function say({ text, url, rule }) {
+function say({ text, url, rule, joker }) {
   if (rule && scene === 'waiting') {
     showWaitingText(text);
+    showJokers(joker);
   } else {
     $('caption').textContent = text;
     $('caption').classList.add('on');

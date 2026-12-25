@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { PICTURES } from './archive.js';
+import { KINDS } from './writer.js';
 
 const PATIENCE_MS = 150_000; // after this, a round that cannot start is replaced by a saved one
 
@@ -14,6 +15,7 @@ export class Supply {
   #patience;
   #used = new Set(); // answers handed out since the server started
   #twists = [];
+  #kinds = []; // what the next rounds are about: every kind comes up once before any comes back
   // Set while the AI does not deliver: { left: saved rounds nobody has seen, stuck: no saved round at all }.
   trouble = null;
 
@@ -56,7 +58,7 @@ export class Supply {
     const { subject } = context;
     if (this.#twists.length >= 6) this.#twists = this.#twists.slice(-2);
     const avoid = [...new Set([...this.#archive.all().map(({ answer }) => answer), ...this.#used])];
-    const brief = { ...context, avoid, usedTwists: this.#twists };
+    const brief = { ...context, avoid, usedTwists: this.#twists, kind: subject ? 'person' : this.#nextKind() };
     const text = await this.#write(brief).catch((error) => {
       console.error(`Round ${number}: the writer failed (${error.message}). Trying once more.`);
       return this.#write(brief);
@@ -100,6 +102,11 @@ export class Supply {
     // One or two are missing: show a neighbour again rather than losing the round.
     round.pictures = round.pictures.map((url, index, all) => url ?? all.slice(0, index).findLast(Boolean) ?? all.find(Boolean));
     report();
+  }
+
+  #nextKind() {
+    if (!this.#kinds.length) this.#kinds = [...KINDS].sort(() => Math.random() - 0.5);
+    return this.#kinds.pop();
   }
 
   #unseen() {

@@ -116,7 +116,8 @@ function renderAdmin(isAdmin, muted, trouble) {
   const idle = ['lobby', 'podium'].includes(view.phase);
   $('admin').hidden = !isAdmin;
   const left = view.total - view.number;
-  $('progress').textContent = idle ? '' : view.number === 0 ? `${plural(left, 'round')} to go` : left === 0 ? 'Last round' : `Round ${view.number} of ${view.total}, ${left} to go`;
+  $('hostSkip').textContent = view.briefing ? 'Skip the rules' : 'Skip';
+  $('progress').textContent = view.phase === 'lobby' && !view.resumeAt ? `${plural(view.total, 'round')} planned` : idle ? '' : view.number === 0 ? `${plural(left, 'round')} to go` : left === 0 ? 'Last round' : `Round ${view.number} of ${view.total}, ${left} to go`;
   $('hostStart').hidden = !idle;
   $('hostContinue').hidden = !view.resumeAt;
   $('hostContinue').textContent = `Continue from round ${view.resumeAt}`;
@@ -146,7 +147,7 @@ function render(next) {
   if (!playing && $('victims').open) $('victims').close();
 
   if (playing) {
-    // Only the button is blocked. Disabling the box would close the keyboard, and ten seconds are short.
+    // Only the button is blocked. Disabling the box would close the keyboard, and time is short.
     $('send').disabled = Boolean(next.refusal);
     $('send').textContent = next.subject ? 'Send a decoy' : 'Send my balloon';
     $('guessLabel').textContent = next.refusal ? next.refusal : next.french ? 'What is it, in French?' : { person: 'Who is it?', place: 'Where is it?', thing: 'What is it?' }[next.kind];
@@ -159,7 +160,7 @@ function render(next) {
 function messageFor({ phase, player, rank, playing, paused, twist, subject, result, guess, ...rest }) {
   if (paused) return ['Paused', 'The host has paused the game.'];
   if (phase === 'lobby') return [`You’re in, ${player.name}!`, 'Keep this page open. The game starts soon on the TV.\nTip: in your phone’s settings, let the screen stay on for 5 minutes.', 'gold'];
-  if (phase === 'waiting') return ['Look at the TV', 'The painter is at work on the next round.', 'ice'];
+  if (phase === 'waiting') return ['Look at the TV', rest.briefing ? 'The host is explaining the rules.' : 'The painter is at work on the next round.', 'ice'];
   if (phase === 'intro') {
     if (subject) return subjectMessage(rest);
     return [rest.number === rest.total ? 'Last round!' : `Round ${rest.number} of ${rest.total}`, twist ? `${twist.title}\n${twist.text}` : 'Eyes on the TV…', 'gold'];

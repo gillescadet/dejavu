@@ -55,6 +55,17 @@ test('one failed painting is tried again, and one that fails twice is covered by
   assert.equal(archive.all().length, 0, 'an incomplete round is not saved');
 });
 
+test('people, places and things come up equally often, apart from the rounds about guests', async (t) => {
+  const kinds = [];
+  const { supply } = supplyWith(t, { write: async ({ kind, subject }) => { if (!subject) kinds.push(kind); return written(`answer ${kinds.length}`); }, paint: paintFile });
+  for (let i = 1; i <= 9; i += 1) {
+    supply.prepare(i, context, () => {});
+    supply.prepare(i, { ...context, subject: { id: 'x', name: 'Tom' } }, () => {});
+  }
+  await until(() => kinds.length === 9);
+  for (const kind of ['person', 'place', 'thing']) assert.equal(kinds.filter((one) => one === kind).length, 3);
+});
+
 test('unseen saved rounds come first, then those seen longest ago, also after a restart', async (t) => {
   let down = true;
   const write = async () => { if (down) throw new Error('down'); return written('A snail'); };

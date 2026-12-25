@@ -4,7 +4,9 @@ import { TWISTS } from './twists.js';
 const MAX_GUESS = 40;
 const FAST = 0.6; // the "fast" twist shortens each picture to this share
 const WARM_GIFT = 10;
-const POP_FROM = 0.7; // wrong balloons pop in the last part of each picture
+const POP_FROM = 0.8; // wrong balloons pop in the last part of each picture: 3 s of 15, too short to copy one
+const ROUNDS_PER_PLAYER = 2; // one about each guest, and as many about anything else
+const MIN_ROUNDS = 6;
 const MIN_FLIGHT_MS = 1200; // long enough to read a balloon before it pops
 const LAST_VERDICTS_MS = 4000; // how long the end of a picture waits for the judge
 const WRONG = new Set(['wrong', 'warm', 'decoy']);
@@ -38,6 +40,8 @@ export class Game extends EventEmitter {
 
   #queue = []; // rounds being prepared, the next one first
   #requested = 0; // the latest round asked for
+  #total = 0; // how many rounds this game has
+  #held = false; // round 1 waits for the rules to be explained
   #resumable; // what an interrupted game left behind
   #guesses = [];
   #guessCount = 0;
@@ -68,7 +72,7 @@ export class Game extends EventEmitter {
     this.#jury = jury;
     this.#random = random;
     this.#isConnected = isConnected;
-    this.#resumable = saved?.number < settings.rounds ? saved : null;
+    this.#resumable = saved?.number < (saved?.total ?? settings.rounds) ? saved : null;
   }
 
   // ---- Host controls
@@ -89,8 +93,10 @@ export class Game extends EventEmitter {
     return true;
   }
 
-  #begin({ number, jokers, featured, history }) {
+  #begin({ number, jokers, featured, history, total = this.#planned }) {
     this.#resumable = null;
+    this.#total = total;
+    this.#held = false;
     this.#jokers = new Map(jokers);
     this.#featured = new Set(featured);
     this.#history = history;
@@ -106,6 +112,17 @@ export class Game extends EventEmitter {
     this.#fill();
     this.#moment('start', { number });
     this.#advance();
+  }
+
+  // The host voice holds round 1 while it explains the rules. Skip cuts it short.
+  hold() {
+    this.#held = true;
+  }
+
+  release() {
+    if (!this.#held) return;
+    this.#held = false;
+    if (this.phase === 'waiting') this.#advance();
   }
 
   pause() {
@@ -131,6 +148,7 @@ export class Game extends EventEmitter {
     const { phase } = this;
     if (this.paused) this.resume();
     if (this.phase !== phase) return; // resuming was enough to move on
+    if (this.#held) return this.release();
     if (this.phase === 'playing') return this.#reveal();
     if (this.phase === 'leaderboard') return this.#advance();
     if (!this.#timer) return;
@@ -143,6 +161,7 @@ export class Game extends EventEmitter {
   finish() {
     if (['lobby', 'podium'].includes(this.phase)) return;
     this.paused = false;
+    this.#held = false;
     if (this.phase === 'playing') this.#score(); // whoever has found it keeps their points
     this.#podium();
   }
@@ -159,6 +178,7 @@ export class Game extends EventEmitter {
     this.#leaderboard = [];
     this.#result = null;
     this.#prizesDue = false;
+    this.#held = false;
     this.#closing = false;
     this.#drying = false;
     this.round = null;
@@ -277,7 +297,8 @@ export class Game extends EventEmitter {
       phase,
       paused: this.paused,
       number: this.number,
-      total: this.#settings.rounds,
+      total: this.phase === 'lobby' ? this.#planned : this.#total,
+      briefing: this.#held,
       final: this.#isLastRound,
       remaining: this.#left(),
       duration: this.#timer?.duration ?? 0,
@@ -324,7 +345,8 @@ export class Game extends EventEmitter {
       phase: this.phase,
       paused: this.paused,
       number: this.number,
-      total: this.#settings.rounds,
+      total: this.phase === 'lobby' ? this.#planned : this.#total,
+      briefing: this.#held,
       resumeAt: this.phase === 'lobby' && this.#resumable ? this.#resumable.number + 1 : null,
       remaining: this.#left(),
       duration: this.#timer?.duration ?? 0,
@@ -374,7 +396,7 @@ export class Game extends EventEmitter {
   // That is early enough to keep waits short, and late enough to follow how the table is doing.
   #fill() {
     const painterIsFree = () => this.#queue.at(-1)?.pictures.every(Boolean) ?? true;
-    while (this.#requested < this.#settings.rounds && this.#requested < this.#history.length + 2 && painterIsFree()) {
+    while (this.#requested < this.#total && this.#requested < this.#history.length + 2 && painterIsFree()) {
       this.#prepare(this.#requested + 1);
     }
   }
@@ -383,10 +405,10 @@ export class Game extends EventEmitter {
     this.#requested = number;
     const subject = number === 1 ? null : this.#pickSubject(number);
     if (subject) this.#featured.add(subject.id);
-    const { twistEvery, rounds } = this.#settings;
+    const { twistEvery } = this.#settings;
     const context = {
       subject,
-      final: number === rounds,
+      final: number === this.#total,
       twist: twistEvery > 0 && number > 1 && number % twistEvery === 0,
       history: this.#history,
       others: subject ? this.#players.all().filter(({ id }) => id !== subject.id).map(({ name }) => name) : [],
@@ -403,7 +425,7 @@ export class Game extends EventEmitter {
   // Everyone who has answered the questions gets one round, spread over what is left of the game.
   #pickSubject(number) {
     const waiting = this.#standings().filter(({ id, interview }) => interview?.done && !this.#featured.has(id));
-    const roundsLeft = this.#settings.rounds - number + 1;
+    const roundsLeft = this.#total - number + 1;
     if (this.#random() >= waiting.length / roundsLeft) return null;
     return waiting[Math.floor(this.#random() * waiting.length)];
   }
@@ -419,7 +441,7 @@ export class Game extends EventEmitter {
   #advance() {
     if (this.#isLastRound) return this.#podium();
     const next = this.#queue[0];
-    if (next.answer && next.pictures[0] && next.pictures[1]) return this.#intro();
+    if (!this.#held && next.answer && next.pictures[0] && next.pictures[1]) return this.#intro();
     if (this.phase !== 'waiting') {
       this.phase = 'waiting';
       this.#moment('waiting', { number: this.number + 1 });
@@ -578,7 +600,7 @@ export class Game extends EventEmitter {
       wrongGuesses: this.#guesses.filter(({ verdict }) => verdict === 'wrong').length,
     });
     this.#players.save();
-    this.emit('progress', { number: this.number, jokers: this.#jokersAfterRound(), featured: this.#playedGuests(), history: this.#history });
+    this.emit('progress', { number: this.number, total: this.#total, jokers: this.#jokersAfterRound(), featured: this.#playedGuests(), history: this.#history });
     return result;
   }
 
@@ -687,8 +709,12 @@ export class Game extends EventEmitter {
 
   // ---- Small rules
 
+  get #planned() {
+    return this.#settings.rounds || Math.max(MIN_ROUNDS, this.#standings().length * ROUNDS_PER_PLAYER);
+  }
+
   get #isLastRound() {
-    return this.number === this.#settings.rounds;
+    return this.phase !== 'lobby' && this.number === this.#total;
   }
 
   get #lastFrame() {
