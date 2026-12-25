@@ -1,0 +1,54 @@
+body, .stage { background: var(--cranberry-deep); color: #FFFFFF; }
+
+.face { position: absolute; left: 64px; top: 34px; width: 330px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.balloon { position: relative; width: 330px; height: 400px; zoom: .88; }
+.balloon > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.window { position: absolute; left: 22px; top: 14px; width: 286px; height: 314px; border-radius: 50%; overflow: hidden; background: var(--pink); }
+.window > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.window video { object-fit: cover; transform: scaleX(-1); }
+.window img { object-fit: cover; }
+#drawing svg { position: absolute; left: -14px; top: 0; width: 314px; height: 314px; }
+#countdown { display: grid; place-items: center; font: 400 150px var(--display); color: #FFFFFF; background: rgb(59 23 0 / .35); }
+.outline { height: 44px; padding: 0 24px; border: 2px solid #FFFFFF; border-radius: 24px; }
+.link { height: 28px; padding: 0 12px; font-size: 17px; text-decoration: underline; text-underline-offset: 4px; }
+
+#form { position: absolute; left: 446px; top: 72px; width: 390px; display: flex; flex-direction: column; gap: 14px; }
+h1 { margin-bottom: 12px; font-size: 60px; color: var(--lemon); }
+label { font-size: 20px; font-weight: 800; }
+input { width: 100%; height: 68px; padding: 0 22px; border: 0; border-radius: 24px; background: #FFFFFF; color: var(--ink-warm); font: 700 28px Figtree, sans-serif; }
+.primary { margin-top: 6px; height: 72px; border-radius: 36px; background: var(--spruce); color: #FFFFFF; font: 400 30px var(--display); }
+input:focus-visible, .primary:focus-visible { outline-color: var(--lemon); }
+#error { min-height: 48px; font-size: 19px; font-weight: 800; line-height: 1.25; }
+
+.card { position: absolute; right: 64px; top: 66px; width: 320px; min-height: 384px; padding: 18px 24px 20px; border-radius: 40px; background: #FFFFFF; color: var(--ink-warm); text-align: center; }
+#qr { width: 252px; height: 252px; margin: 0 auto; display: grid; place-items: center; }
+#qr svg { width: 252px; height: 252px; display: block; }
+#qr.empty { border: 4px dashed var(--cranberry); border-radius: 28px; font: 400 120px var(--display); color: var(--cranberry); }
+.card h2 { margin-top: 10px; font-size: 34px; line-height: 1.1; overflow-wrap: anywhere; }
+.card p { margin-top: 6px; font-size: 19px; font-weight: 700; line-height: 1.3; }
+
+#cardActions { margin-top: 12px; display: flex; justify-content: center; gap: 10px; }
+#cardActions button { height: 40px; padding: 0 18px; border-radius: 20px; background: var(--spruce); color: #FFFFFF; font-size: 16px; }
+#cardActions #remove { background: transparent; color: var(--cranberry-deep); border: 2px solid var(--cranberry-deep); }
+
+dialog { width: 460px; padding: 32px; border: 0; border-radius: 40px; background: #FFFFFF; color: var(--ink-warm); }
+dialog::backdrop { background: rgb(20 32 30 / .7); }
+dialog form { display: flex; flex-direction: column; gap: 14px; }
+dialog h2 { font-size: 38px; }
+dialog p { font-size: 18px; font-weight: 700; line-height: 1.3; }
+dialog input { border: 3px solid var(--spruce); }
+#removalError:empty { display: none; }
+.buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.buttons button { height: 60px; border-radius: 30px; background: var(--spruce); color: #FFFFFF; font: 400 24px var(--display); }
+.buttons #confirmRemoval { background: var(--cranberry-deep); }
+
+#decor .landscape { bottom: 176px; }
+footer { position: absolute; left: 0; right: 0; bottom: 0; height: 190px; padding: 0 64px; background: var(--spruce); color: #FFFFFF; display: flex; align-items: center; gap: 40px; }
+footer p { flex: 0 0 260px; font-size: 24px; font-weight: 800; line-height: 1.25; }
+#guests { flex: 1; max-height: 182px; margin: 0; padding: 4px; overflow-y: auto; list-style: none; display: grid; gap: 6px 12px; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
+#guests button { width: 100%; padding: 2px; border-radius: 16px; font-size: var(--name); }
+.portrait { position: relative; display: block; width: var(--face); height: var(--face); margin: 0 auto 4px; }
+.portrait img, .portrait svg { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.portrait::after { content: ''; position: absolute; right: 0; bottom: 0; width: 28%; height: 28%; border: 3px solid var(--spruce); border-radius: 50%; background: var(--spruce-track); }
+.connected .portrait::after { background: var(--lemon); }
+.guest-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }

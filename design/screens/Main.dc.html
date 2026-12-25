@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TV during a round</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Figtree:wght@500;700;800&display=swap">
+<style>
+body{margin:0}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-14px) rotate(2deg)}}
+.bob{animation:bob 5s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.bob{animation:none}}
+</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; background: #0C4A44; color: #FFFFFF; font-family: Figtree, sans-serif">
+<svg aria-hidden="true" width="1280" height="720" viewBox="0 0 1280 720" style="position: absolute; inset: 0">
+<circle cx="90" cy="680" r="230" fill="#0F574F"></circle>
+<circle cx="1210" cy="40" r="250" fill="#0F574F"></circle>
+</svg>
+<svg role="img" aria-label="Golden ridges in low light, like desert dunes" width="840" height="560" viewBox="0 0 840 560" style="position: absolute; left: 220px; top: 32px">
+<defs><clipPath id="pic"><rect x="28" y="28" width="784" height="504" rx="36"></rect></clipPath></defs>
+<g clip-path="url(#pic)">
+<rect x="28" y="28" width="784" height="504" fill="#FFE3B0"></rect>
+<circle cx="628" cy="150" r="58" fill="#FFF6DD"></circle>
+<path d="M28 250C150 170 260 180 380 240S640 300 812 190V532H28Z" fill="#F6B95C"></path>
+<path d="M28 250C150 170 260 180 380 240C300 236 170 250 28 330Z" fill="#FBCB7A"></path>
+<path d="M28 340C190 240 330 270 450 330S690 380 812 290V532H28Z" fill="#E8973A"></path>
+<path d="M28 340C190 240 330 270 450 330C330 322 180 350 28 430Z" fill="#F3AC4E"></path>
+<path d="M28 446C210 330 400 370 520 420S720 450 812 390V532H28Z" fill="#C96F22"></path>
+<path d="M28 446C210 330 400 370 520 420C390 414 230 440 28 520Z" fill="#DF8630"></path>
+<path d="M240 532C380 450 560 440 812 490V532Z" fill="#9C4E14"></path>
+</g>
+<g fill="none" stroke-width="14" stroke-linecap="round">
+<rect x="12" y="12" width="816" height="536" rx="50" stroke="#1D6A61"></rect>
+<rect x="12" y="12" width="816" height="536" rx="50" pathLength="100" stroke="#FFD84D" stroke-dasharray="12 88" stroke-dashoffset="-11"></rect>
+<rect x="12" y="12" width="816" height="536" rx="50" pathLength="100" stroke="#FF9A3C" stroke-dasharray="22 78" stroke-dashoffset="-26"></rect>
+<rect x="12" y="12" width="816" height="536" rx="50" pathLength="100" stroke="#FF9EC4" stroke-dasharray="22 78" stroke-dashoffset="-51"></rect>
+<rect x="12" y="12" width="816" height="536" rx="50" pathLength="100" stroke="#A9DDF7" stroke-dasharray="22 78" stroke-dashoffset="-76"></rect>
+</g>
+</svg>
+<sc-for list="{{ balloons }}" as="b" hint-placeholder-count="4">
+<div style="position: absolute; left: {{ b.x }}; top: {{ b.y }}; width: 188px">
+<div class="bob" style="animation-delay: {{ b.delay }}">
+<div style="position: relative; box-sizing: border-box; width: 188px; height: 216px; padding: 22px 18px 0; border-radius: 50% 50% 50% 50% / 46% 46% 54% 54%; background: {{ b.color }}; color: #14201E; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center">
+<svg aria-hidden="true" width="82" height="82" viewBox="0 0 80 80"><circle cx="40" cy="40" r="40" fill="#FFFFFF"></circle><path d="{{ b.back }}" fill="{{ b.hair }}"></path><circle cx="40" cy="43" r="22" fill="{{ b.skin }}"></circle><path d="{{ b.front }}" fill="{{ b.hair }}"></path><circle cx="32" cy="44" r="2.6" fill="#14201E"></circle><circle cx="48" cy="44" r="2.6" fill="#14201E"></circle><path d="M32 52Q40 60 48 52" fill="none" stroke="#14201E" stroke-width="2.6" stroke-linecap="round"></path></svg>
+<div style="font-weight: 800; font-size: 23px; line-height: 1.05">{{ b.guess }}</div>
+<div style="font-weight: 700; font-size: 17px">{{ b.name }}</div>
+</div>
+<svg aria-hidden="true" width="188" height="64" viewBox="0 0 188 64" style="display: block; margin-top: -3px"><path d="M84 12L94 0L104 12Z" fill="{{ b.color }}"></path><path d="M94 12C80 28 108 42 94 62" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"></path></svg>
+</div>
+</div>
+</sc-for>
+<div style="position: absolute; left: 220px; top: 606px; width: 840px; display: flex; align-items: center; justify-content: space-between">
+<div style="width: 250px; font-size: 24px; font-weight: 700; line-height: 1.25">Round 2 of 10<br>Picture 1 of 4</div>
+<h1 style="margin: 0; font-family: 'Bagel Fat One', sans-serif; font-weight: 400; font-size: 76px; line-height: 1; color: #FFD84D; white-space: nowrap">100 points</h1>
+<div style="width: 250px; font-size: 24px; font-weight: 700; line-height: 1.25; text-align: right">80 points in<br>11 seconds</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+renderVals() {
+const bob = 'M18 42C16 16 64 16 62 42L64 62H16Z', cap = 'M18 40C18 14 62 14 62 40C50 34 44 26 36 30C30 34 24 36 18 40Z', none = 'M0 0';
+return { balloons: [
+{ x: '22px', y: '44px', delay: '0s', color: '#FF9EC4', guess: 'The Sahara', name: 'Léa', hair: '#7A3B1D', skin: '#F6C9A4', back: bob, front: cap },
+{ x: '40px', y: '372px', delay: '-1.6s', color: '#A9DDF7', guess: 'Mountains', name: 'Hugo', hair: '#1F1A17', skin: '#C98B5E', back: none, front: cap },
+{ x: '1070px', y: '96px', delay: '-2.7s', color: '#FF9A3C', guess: 'A lion?', name: 'Papi', hair: '#D9DEE2', skin: '#F3C5A2', back: none, front: cap },
+{ x: '1050px', y: '400px', delay: '-3.8s', color: '#FFD84D', guess: 'Honey', name: 'Nina', hair: '#2B1B14', skin: '#9A6240', back: bob, front: cap }
+] };
+}
+}
+</script>
+</body>
+</html>

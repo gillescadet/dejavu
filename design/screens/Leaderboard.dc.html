@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TV leaderboard between rounds</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Figtree:wght@500;700;800&display=swap">
+<style>
+body{margin:0}
+@keyframes rise{from{transform:translateY(var(--from))}to{transform:none}}
+.rise{animation:rise 1.2s cubic-bezier(.2,.8,.2,1)}
+@media (prefers-reduced-motion: reduce){.rise{animation:none}}
+</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; background: #A9DDF7; color: #0B2C3D; font-family: Figtree, sans-serif">
+<h1 style="position: absolute; left: 56px; top: 40px; margin: 0; font-family: 'Bagel Fat One', sans-serif; font-weight: 400; font-size: 64px; line-height: 1">Nina takes the lead</h1>
+<div style="position: absolute; right: 56px; top: 44px; width: 500px; text-align: right; font-size: 24px; font-weight: 700; line-height: 1.3">Next round in 9 seconds<br>Twist: the top two answer in French</div>
+<div style="position: absolute; left: 56px; right: 56px; bottom: 0; height: 560px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; align-items: end">
+<sc-for list="{{ players }}" as="p" hint-placeholder-count="6">
+<div class="rise" style="--from: {{ p.from }}; display: flex; flex-direction: column; align-items: center">
+<svg aria-hidden="true" width="132" height="132" viewBox="0 0 80 80" style="position: relative; margin-bottom: -34px"><circle cx="40" cy="40" r="39" fill="#FFFFFF"></circle><path d="{{ p.back }}" fill="{{ p.hair }}"></path><circle cx="40" cy="43" r="22" fill="{{ p.skin }}"></circle><path d="{{ p.front }}" fill="{{ p.hair }}"></path><circle cx="32" cy="44" r="2.6" fill="#14201E"></circle><circle cx="48" cy="44" r="2.6" fill="#14201E"></circle><path d="M32 52Q40 60 48 52" fill="none" stroke="#14201E" stroke-width="2.6" stroke-linecap="round"></path></svg>
+<div style="box-sizing: border-box; width: 100%; height: {{ p.h }}; padding-top: 44px; border-radius: 40px 40px 0 0; background: {{ p.color }}; color: {{ p.ink }}; text-align: center">
+<div style="font-size: 26px; font-weight: 800; line-height: 1.2">{{ p.name }}</div>
+<div style="font-family: 'Bagel Fat One', sans-serif; font-size: 52px; line-height: 1.1">{{ p.score }}</div>
+<div style="font-size: 20px; font-weight: 700">{{ p.gain }}</div>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+renderVals() {
+const bob = 'M18 42C16 16 64 16 62 42L64 62H16Z', cap = 'M18 40C18 14 62 14 62 40C50 34 44 26 36 30C30 34 24 36 18 40Z', none = 'M0 0', ink = '#0B2C3D';
+return { players: [
+{ name: 'Nina', score: '120', gain: '+50', h: '430px', from: '130px', color: '#FFD84D', ink, hair: '#2B1B14', skin: '#9A6240', back: bob, front: cap },
+{ name: 'Papi', score: '90', gain: '−10', h: '360px', from: '-40px', color: '#FF9A3C', ink, hair: '#D9DEE2', skin: '#F3C5A2', back: none, front: cap },
+{ name: 'Léa', score: '70', gain: '−10', h: '314px', from: '-24px', color: '#FF9EC4', ink, hair: '#7A3B1D', skin: '#F6C9A4', back: bob, front: cap },
+{ name: 'Hugo', score: '50', gain: '−20', h: '268px', from: '-46px', color: '#0C4A44', ink: '#FFFFFF', hair: '#1F1A17', skin: '#C98B5E', back: none, front: cap },
+{ name: 'Zoé', score: '30', gain: 'No guess', h: '224px', from: '0px', color: '#FFFFFF', ink, hair: '#E0A83A', skin: '#F8D2B4', back: bob, front: cap },
+{ name: 'Tom', score: '10', gain: '−10', h: '180px', from: '-24px', color: '#C4213C', ink: '#FFFFFF', hair: '#A4491C', skin: '#F6C9A4', back: none, front: cap }
+] };
+}
+}
+</script>
+</body>
+</html>

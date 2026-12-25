@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Déjà Vu: register a guest</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/shared/base.css">
+<link rel="stylesheet" href="/register.css">
+</head>
+<body>
+<main class="stage" id="stage">
+  <div id="decor"></div>
+  <section class="face">
+    <div class="balloon">
+      <svg aria-hidden="true" viewBox="0 0 290 352">
+        <path d="M131 312L145 292L159 312Z" fill="#FFF6DD"/>
+        <path d="M145 310C130 326 158 336 145 350" fill="none" stroke="#FFF6DD" stroke-width="3" stroke-linecap="round"/>
+        <ellipse cx="145" cy="150" rx="140" ry="150" fill="#FFF6DD"/>
+      </svg>
+      <div class="window">
+        <video id="video" autoplay playsinline muted aria-label="Live view from the MacBook camera"></video>
+        <img id="photo" alt="Your selfie" hidden>
+        <div id="drawing" role="img" aria-label="Your drawn face" hidden></div>
+        <div id="countdown" aria-live="assertive" hidden></div>
+      </div>
+    </div>
+    <button type="button" class="outline" id="shoot">Take my photo</button>
+    <button type="button" class="link" id="swap">Use a drawing instead</button>
+  </section>
+
+  <form id="form" autocomplete="off" novalidate>
+    <h1 id="heading"></h1>
+    <label for="name">Your name</label>
+    <input id="name" type="text" maxlength="16" spellcheck="false" autocapitalize="words">
+    <button type="submit" class="primary" id="submit">Get my code</button>
+    <p id="error" role="alert"></p>
+  </form>
+
+  <section class="card" aria-live="polite">
+    <div id="qr"></div>
+    <h2 id="cardTitle"></h2>
+    <p id="cardText"></p>
+    <div id="cardActions" hidden><button type="button" id="retake">New photo</button><button type="button" id="remove">Delete</button></div>
+  </section>
+
+  <footer>
+    <p id="footerText"></p>
+    <ul id="guests"></ul>
+  </footer>
+</main>
+
+<dialog id="removal" aria-labelledby="removalTitle">
+  <form id="removalForm" autocomplete="off">
+    <h2 id="removalTitle"></h2>
+    <p>Their code stops working and their score is lost.</p>
+    <label for="typedName" id="removalLabel"></label>
+    <input id="typedName" type="text" spellcheck="false" autocapitalize="off">
+    <p id="removalError" role="alert"></p>
+    <div class="buttons"><button type="button" id="keep">Keep</button><button type="submit" id="confirmRemoval" disabled>Delete</button></div>
+  </form>
+</dialog>
+<script type="module" src="/register.js"></script>
+</body>
+</html>

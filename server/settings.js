@@ -1,0 +1,29 @@
+// Everything the host may want to change, readable from .env. Read when called, after .env is loaded.
+export function loadSettings(env = process.env) {
+  const number = (name, fallback) => (env[name] && Number.isFinite(Number(env[name])) ? Number(env[name]) : fallback);
+  return {
+    admin: env.ADMIN_NAME || null, // this player gets the host controls on their phone
+    rounds: number('ROUNDS', 10),
+    pictureMs: number('PICTURE_SECONDS', 10) * 1000,
+    introMs: number('INTRO_SECONDS', 4) * 1000,
+    twistMs: number('TWIST_SECONDS', 9) * 1000,
+    revealMs: number('REVEAL_SECONDS', 10) * 1000,
+    leaderboardMs: number('LEADERBOARD_SECONDS', 5) * 1000, // at least; then it waits for every player to be ready
+    lastLeaderboardMs: number('LAST_LEADERBOARD_SECONDS', 9) * 1000, // before the podium, which waits for nobody
+    twistEvery: number('TWIST_EVERY', 2), // 0 turns twists off
+    values: [100, 80, 60, 40],
+    wrongCost: 10,
+    voice: {
+      key: env.ELEVENLABS_API_KEY || null,
+      voiceId: env.VOICE_ID || 'JBFqnCBsd6RMkjVDRZzb', // George
+      model: env.VOICE_MODEL || 'eleven_v4_turbo',
+      macVoice: env.MAC_VOICE || 'Daniel',
+    },
+    models: {
+      writer: env.WRITER_MODEL || 'claude-opus-5-6',
+      judge: env.JUDGE_MODEL || 'claude-haiku-5-5',
+      host: env.HOST_MODEL || 'claude-sonnet-5-6',
+      interviewer: env.INTERVIEWER_MODEL || 'claude-haiku-5-5',
+    },
+  };
+}

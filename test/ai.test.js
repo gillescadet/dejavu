@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { Archive } from '../server/archive.js';
+import { Host } from '../server/host.js';
+import { ENOUGH, Interviewer, MAX_QUESTIONS } from '../server/interviewer.js';
+import { Media } from '../server/media.js';
+import { Supply } from '../server/supply.js';
+
+const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
+const until = async (check) => { for (let i = 0; i < 200; i += 1) { if (check()) return; await tick(); } throw new Error('timed out'); };
+const context = { subject: null, others: [], twist: false, history: [] };
+const written = (answer) => ({ answer, kind: 'thing', accept: { en: [answer], fr: [] }, prompts: ['1', '2', '3', '4', '5'], whispers: ['a', 'b', 'c', 'd'], hint: 'h', twist: null });
+
+function supplyWith(t, { write, paint, patienceMs }) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dejavu-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'error', () => {});
+  const archive = new Archive(dir);
+  const save = (answer) => {
+    const folder = archive.newFolder(answer);
+    for (let i = 1; i <= 5; i += 1) writeFileSync(path.join(folder, `${i}.jpg`), 'x');
+    archive.complete(folder, { ...written(answer), guest: false });
+  };
+  return { archive, save, supply: new Supply({ write, paint, archive, media: new Media(), patienceMs }) };
+}
+const paintFile = async (_, file) => writeFileSync(file, 'x');
+
+test('a round is written, painted and saved, and its picture addresses give nothing away', async (t) => {
+  const { supply, archive } = supplyWith(t, { write: async () => written('A snail'), paint: paintFile });
+  const round = supply.prepare(1, context, () => {});
+  await until(() => archive.all().length === 1);
+  assert.equal(round.answer, 'A snail');
+  assert.ok(round.pictures.every((url) => /^\/media\/[\w-]+\.jpg$/.test(url)));
+  assert.equal('prompts' in round, false);
+});
+
+test('one failed painting is tried again, and one that fails twice is covered by a neighbour', async (t) => {
+  const tries = {};
+  const paint = async (prompt, file) => {
+    tries[prompt] = (tries[prompt] ?? 0) + 1;
+    if (prompt === '3' || (prompt === '2' && tries[prompt] === 1)) throw new Error('busy');
+    writeFileSync(file, 'x');
+  };
+  const { supply, archive } = supplyWith(t, { write: async () => written('A snail'), paint });
+  const round = supply.prepare(1, context, () => {});
+  await until(() => round.pictures.every(Boolean));
+  assert.deepEqual([tries[2], tries[3]], [2, 2]);
+  assert.equal(round.pictures[2], round.pictures[1]);
+  assert.equal(archive.all().length, 0, 'an incomplete round is not saved');
+});
+
+test('a saved round steps in when the AI fails or is too slow, and a guest round is never saved for reuse', async (t) => {
+  const broken = supplyWith(t, { write: async () => { throw new Error('down'); }, paint: paintFile });
+  broken.save('A piano');
+  const rescued = broken.supply.prepare(2, { ...context, subject: { id: 'x', name: 'Tom' } }, () => {});
+  await until(() => rescued.answer);
+  assert.deepEqual([rescued.answer, rescued.subjectId, rescued.pictures.filter(Boolean).length], ['A piano', null, 5]);
+
+  const slow = supplyWith(t, { write: () => new Promise(() => {}), paint: paintFile, patienceMs: 20 });
+  slow.save('A giraffe');
+  let calls = 0;
+  const late = slow.supply.prepare(1, context, () => { calls += 1; });
+  const keepAlive = setInterval(() => {}, 5);
+  await until(() => late.answer);
+  clearInterval(keepAlive);
+  assert.deepEqual([late.answer, calls], ['A giraffe', 1]);
+
+  const guest = supplyWith(t, { write: async () => written('Tom'), paint: paintFile });
+  const round = guest.supply.prepare(2, { ...context, subject: { id: 'x', name: 'Tom' } }, () => {});
+  await until(() => round.pictures.every(Boolean));
+  await tick(20);
+  assert.equal(guest.archive.all().length, 0);
+});
+
+test('the interview adapts, survives a silent AI, and may stop after enough answers', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  let fail = false;
+  const ask = async ({ prompt }) => { if (fail) throw new Error('down'); return `More about ${prompt.match(/Guest: (.*)\n\nAsk/)[1]}?`; };
+  const interviewer = new Interviewer({ ask, model: 'test', save() {}, changed() {} });
+  const player = { id: 'a', name: 'Léa' };
+  assert.equal(interviewer.view(player).step, 'invite');
+  interviewer.start(player);
+  await interviewer.answer(player, '  ');
+  assert.equal(interviewer.view(player).number, 1, 'an empty answer does not count');
+  await interviewer.answer(player, 'boots');
+  assert.equal(interviewer.view(player).question, 'More about boots?');
+  interviewer.stop(player);
+  assert.equal(interviewer.view(player).step, 'asking', 'too early to stop');
+  fail = true;
+  for (let i = 1; i < ENOUGH; i += 1) await interviewer.answer(player, 'a goat');
+  const view = interviewer.view(player);
+  assert.deepEqual([view.step, view.mayStop, Boolean(view.question)], ['asking', true, true]);
+  for (let i = ENOUGH; i < MAX_QUESTIONS; i += 1) await interviewer.answer(player, 'snow');
+  assert.equal(interviewer.view(player).step, 'done');
+});
+
+test('the host never knows the answer while a round is played, and a muted host only writes', async () => {
+  const game = new EventEmitter();
+  const prompts = [];
+  const shown = [];
+  let spoken = 0;
+  const host = new Host({
+    game, model: 'test', ask: async ({ prompt }) => { prompts.push(prompt); return 'What a line!'; },
+    speak: async () => { spoken += 1; return { file: 'x.mp3', seconds: 0.01 }; }, show: (line) => shown.push(line),
+  });
+  host.muted = true;
+  game.emit('moment', { type: 'miss', name: 'Tom', text: 'a sofa' });
+  await until(() => shown.length === 1);
+  assert.match(prompts[0], /Tom guessed: "a sofa"/);
+  assert.deepEqual([spoken, shown[0].file], [0, null]);
+});

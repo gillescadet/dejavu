@@ -1,0 +1,18 @@
+{
+  "name": "dejavu",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A connected guessing game for the Christmas table",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "start": "caffeinate -dims node server/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.4"
+  }
+}

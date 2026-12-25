@@ -1,0 +1,274 @@
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import QRCode from 'qrcode';
+import { WebSocketServer } from 'ws';
+import { Archive } from './archive.js';
+import { askClaude } from './claude.js';
+import { Game } from './game.js';
+import { Host } from './host.js';
+import { Hub, send } from './hub.js';
+import { Interviewer } from './interviewer.js';
+import { createJudge } from './judge.js';
+import { Media } from './media.js';
+import { isLocal, isSameOrigin, lanAddress, localName } from './network.js';
+import { paint as paintWithCodex } from './painter.js';
+import { InvalidPlayer, PlayerStore, sameName } from './players.js';
+import { loadSettings } from './settings.js';
+import { Supply } from './supply.js';
+import { createVoice } from './voice.js';
+import { createWriter } from './writer.js';
+
+const ROOT = path.join(import.meta.dirname, '..');
+const PUBLIC = path.join(ROOT, 'public');
+const MAX_BODY = 3_000_000;
+export const UNKNOWN_PLAYER = 4004; // WebSocket close code: the phone must not retry
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.jpg': 'image/jpeg',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.woff2': 'font/woff2',
+};
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const GAME_ACTIONS = new Set(['start', 'continue', 'pause', 'resume', 'skip', 'finish']);
+
+// Tests replace `ask`, `paint` and `speak`, which reach AI services.
+export async function startServer({
+  port, dataDir, settings = loadSettings(), address = lanAddress,
+  ask = askClaude, paint = paintWithCodex, speak = createVoice({ dataDir, ...settings.voice }),
+}) {
+  const players = new PlayerStore(dataDir);
+  const media = new Media();
+  const write = createWriter({ ask, model: settings.models.writer });
+  const supply = new Supply({ write, paint, archive: new Archive(dataDir), media });
+  const judge = createJudge({ ask, model: settings.models.judge });
+  const progressFile = path.join(dataDir, 'game.json');
+  const saved = existsSync(progressFile) ? JSON.parse(readFileSync(progressFile, 'utf8')) : null;
+  const game = new Game({ players, settings, supply, judge, saved, isConnected: (id) => hub.isConnected(id) });
+  game.on('progress', (progress) => {
+    if (progress) writeFileSync(progressFile, JSON.stringify(progress));
+    else rmSync(progressFile, { force: true });
+  });
+  const host = new Host({
+    game, ask, speak, model: settings.models.host,
+    show: ({ file, ...line }) => hub.toScreens({ type: 'say', ...line, url: file && media.publish(file) }),
+  });
+  const interviewer = new Interviewer({
+    ask, model: settings.models.interviewer,
+    save: () => players.save(),
+    changed: () => { hub.refresh(); hub.updateRoster(); },
+  });
+  const name = localName();
+  let listeningOn = null; // the port, kept because a closing server no longer knows it
+  const isAdmin = (player) => Boolean(settings.admin) && sameName(player.name, settings.admin);
+  const hub = new Hub({
+    players, game,
+    extras: (player) => ({ admin: isAdmin(player), muted: host.muted, spare: name && `${name}:${listeningOn}`, interview: interviewer.view(player) }),
+    isMuted: () => host.muted,
+  });
+  game.on('moment', ({ type, by, target }) => {
+    if (type === 'sabotage') hub.toScreens({ type: 'toast', text: `${by} sabotages ${target}!` });
+  });
+
+  function onPhoneMessage(ws, id, { type, text, target, action }) {
+    const player = players.get(id);
+    if (!player) return; // deleted a moment ago
+    if (type === 'host' && isAdmin(player)) return onScreenMessage({ type, action });
+    if (type === 'interview') {
+      if (action === 'start') interviewer.start(player);
+      if (action === 'answer') interviewer.answer(player, text);
+      if (action === 'stop') interviewer.stop(player);
+      return;
+    }
+    const actions = {
+      guess: () => game.guess(id, text),
+      ready: () => game.ready(id),
+      double: () => game.double(id),
+      whisper: () => game.whisper(id),
+      sabotage: () => game.sabotage(id, target),
+    };
+    if (!Object.hasOwn(actions, type)) return;
+    const reason = actions[type]();
+    if (reason) send(ws, { type: 'refused', action: type, reason });
+  }
+
+  function onScreenMessage({ type, action }) {
+    if (type !== 'host') return;
+    if (GAME_ACTIONS.has(action)) game[action]();
+    if (action === 'mute') {
+      host.muted = !host.muted;
+      hub.refresh();
+    }
+  }
+
+  async function route(req, res) {
+    const { pathname } = new URL(req.url, 'http://server');
+    const local = isLocal(req);
+
+    if (req.method === 'GET') {
+      if (pathname === '/') return sendFile(res, path.join(PUBLIC, local ? 'register.html' : 'phone.html'));
+      if (/^\/p\/[\w-]+$/.test(pathname)) return sendFile(res, path.join(PUBLIC, 'phone.html'));
+      if (pathname === '/tv' && local) return sendFile(res, path.join(PUBLIC, 'tv.html'));
+      // Pictures are for the TV only: a phone could otherwise look ahead.
+      if (pathname.startsWith('/media/') && local && media.find(pathname)) return sendFile(res, media.find(pathname));
+      if (!pathname.startsWith('/api/')) return sendFile(res, publicPath(pathname));
+    }
+
+    // Everything below registers guests or shows their faces and codes: this Mac only.
+    if (!local || !isSameOrigin(req)) throw new HttpError(403, 'Only available on the MacBook.');
+
+    if (req.method === 'POST' && pathname === '/api/players') {
+      const player = players.add(await readJson(req));
+      hub.updateRoster();
+      return sendJson(res, 201, { id: player.id, name: player.name });
+    }
+    const [, id, what] = pathname.match(/^\/api\/players\/([\w-]+)\/(code|selfie|face|delete)$/) ?? [];
+    const player = players.get(id);
+    if (req.method === 'POST' && player && what === 'face') {
+      players.changeFace(player, await readJson(req));
+      hub.updateRoster();
+      hub.refresh();
+      return sendJson(res, 200, { id, name: player.name });
+    }
+    if (req.method === 'POST' && player && what === 'delete') {
+      const { name } = await readJson(req);
+      if (game.needs(id)) throw new HttpError(409, `${player.name} is in the game. End the game before deleting them.`);
+      players.remove(player, name);
+      hub.dropPhone(id, UNKNOWN_PLAYER);
+      game.forget(id);
+      hub.updateRoster();
+      return sendJson(res, 200, { id });
+    }
+    if (req.method === 'GET' && player && what === 'code') return sendJson(res, 200, await codeFor(player));
+    if (req.method === 'GET' && player?.hasSelfie && what === 'selfie') return sendFile(res, players.selfiePath(id));
+    throw new HttpError(404, 'Not found.');
+  }
+
+  async function codeFor(player) {
+    const host = address();
+    if (!host) throw new HttpError(503, 'This Mac is not on a network. Join the Wi-Fi, then try again.');
+    const url = `http://${host}:${listeningOn}/p/${player.token}`;
+    const svg = await QRCode.toString(url, { type: 'svg', margin: 2, color: { dark: '#3B1700', light: '#FFFFFF' } });
+    return { id: player.id, name: player.name, url, svg };
+  }
+
+  const server = createServer((req, res) => {
+    route(req, res).catch((error) => {
+      const status = error instanceof InvalidPlayer ? 422 : error.status ?? 500;
+      if (status === 500) console.error(error);
+      if (res.headersSent) return res.destroy();
+      sendJson(res, status, { error: status === 500 ? 'Something went wrong on the MacBook.' : error.message });
+    });
+  });
+
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 16_384 });
+  server.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url, 'http://server');
+    const token = url.searchParams.get('token');
+    // A phone may come back through another address of this Mac, so its origin can differ. Its token is enough.
+    const allowed = url.pathname === '/ws' && (token || (isLocal(req) && isSameOrigin(req)));
+    if (!allowed) return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+
+    sockets.handleUpgrade(req, socket, head, (ws) => {
+      if (!token) return hub.addScreen(ws, onScreenMessage);
+      const player = players.byToken(token);
+      if (player) return hub.addPhone(ws, player, (message) => onPhoneMessage(ws, player.id, message));
+      send(ws, { type: 'unknown' });
+      ws.close(UNKNOWN_PLAYER);
+    });
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, resolve);
+  });
+
+  listeningOn = server.address().port;
+
+  return {
+    port: listeningOn,
+    async close() {
+      game.stop();
+      hub.close();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
+
+function publicPath(pathname) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    throw new HttpError(400, 'Bad address.');
+  }
+  const file = path.join(PUBLIC, decoded);
+  if (!file.startsWith(PUBLIC + path.sep) || !(path.extname(file) in TYPES)) throw new HttpError(404, 'Not found.');
+  return file;
+}
+
+async function sendFile(res, file) {
+  let body;
+  try {
+    body = await readFile(file);
+  } catch (error) {
+    if (error.code === 'ENOENT') throw new HttpError(404, 'Not found.');
+    throw error;
+  }
+  const extension = path.extname(file);
+  res.writeHead(200, {
+    'Content-Type': TYPES[extension],
+    'Cache-Control': extension === '.woff2' ? 'max-age=86400' : 'no-cache',
+  });
+  res.end(body);
+}
+
+function sendJson(res, status, body) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+async function readJson(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw new HttpError(413, 'That photo is too large.');
+    chunks.push(chunk);
+  }
+  try {
+    return Object(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+  } catch {
+    throw new HttpError(400, 'That request could not be read.');
+  }
+}
+
+if (import.meta.main) {
+  const envFile = path.join(ROOT, '.env');
+  if (existsSync(envFile)) process.loadEnvFile(envFile);
+  const port = Number(process.env.PORT ?? 3000);
+  try {
+    await startServer({ port, dataDir: path.join(ROOT, 'data') });
+  } catch (error) {
+    if (error.code !== 'EADDRINUSE') throw error;
+    console.error(`Port ${port} is already in use. Is Déjà Vu already running? Otherwise start it with PORT=3001.`);
+    process.exit(1);
+  }
+  const lan = lanAddress();
+  console.log(`Déjà Vu is running.\n  Registration: http://localhost:${port}\n  TV:           http://localhost:${port}/tv`);
+  console.log(lan ? `  Phones reach this Mac at ${lan}` : '  No network found: phones cannot connect yet.');
+}

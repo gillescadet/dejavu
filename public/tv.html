@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Déjà Vu</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/shared/base.css">
+<link rel="stylesheet" href="/tv/tv.css">
+</head>
+<body>
+<main class="stage" id="stage">
+
+  <section class="scene lobby" id="lobby">
+    <h1>Déjà Vu</h1>
+    <p class="tagline" id="lobbyText"></p>
+    <div id="lobbyFaces"></div>
+  </section>
+
+  <section class="scene waiting" id="waiting">
+    <div id="paints"></div>
+    <h2 id="waitingTitle">The painter is at work</h2>
+    <p id="waitingText"></p>
+  </section>
+
+  <section class="scene intro" id="intro">
+    <p class="over" id="introOver"></p>
+    <h1 id="introTitle"></h1>
+    <p class="kind" id="introKind"></p>
+    <div class="twist" id="introTwist"><span>Twist</span><h2></h2><p></p></div>
+  </section>
+
+  <section class="scene playing" id="playing">
+    <div class="easel">
+      <img id="under" alt=""><img id="picture" alt="The picture to guess">
+      <svg id="ring" aria-hidden="true" viewBox="0 0 806 556"></svg>
+      <p id="rule"></p>
+    </div>
+    <div class="status">
+      <p id="roundText"></p>
+      <h1 id="points"></h1>
+      <p id="nextText"></p>
+    </div>
+    <div id="balloons"></div>
+  </section>
+
+  <section class="scene win" id="win">
+    <div class="winner">
+      <div class="disc" id="winFace"></div>
+      <svg aria-hidden="true" viewBox="0 0 520 580">
+        <g transform="translate(0 -62)">
+          <path d="M126 244C150 70 300 10 440 90C470 108 474 150 462 180C430 140 400 140 372 156C392 184 396 214 396 244Z" fill="#E0314B"/>
+          <rect x="104" y="214" width="312" height="62" rx="31" fill="#FFFFFF" stroke="#F2D3E0" stroke-width="5"/>
+          <circle cx="460" cy="196" r="38" fill="#FFFFFF" stroke="#F2D3E0" stroke-width="5"/>
+        </g>
+      </svg>
+    </div>
+    <div class="glory">
+      <h1 id="winTitle"></h1>
+      <p id="winPoints"></p>
+      <p id="winExtra"></p>
+    </div>
+    <figure><img id="winPicture" alt=""><figcaption id="winAnswer"></figcaption></figure>
+  </section>
+
+  <section class="scene nobody" id="nobody">
+    <h1 id="nobodyTitle"></h1>
+    <figure><img id="nobodyPicture" alt=""><figcaption id="nobodyAnswer"></figcaption></figure>
+    <p id="nobodyExtra"></p>
+  </section>
+
+  <section class="scene leaderboard" id="leaderboard">
+    <h1 id="boardTitle"></h1>
+    <p id="boardNext"></p>
+    <div id="columns"></div>
+    <ol id="others"></ol>
+  </section>
+
+  <section class="scene podium" id="podium">
+    <h1 id="podiumTitle"></h1>
+    <div id="steps"></div>
+    <ol id="runners"></ol>
+  </section>
+
+  <canvas id="fx" width="1280" height="720" aria-hidden="true"></canvas>
+  <p id="toast" role="status"></p>
+  <p id="caption" aria-live="polite"></p>
+  <div id="paused" hidden><h1>Paused</h1></div>
+  <nav id="controls" aria-label="Host controls">
+    <button type="button" id="continue" hidden>Continue</button>
+    <button type="button" id="start">Start the game</button>
+    <button type="button" id="pause">Pause</button>
+    <button type="button" id="skip">Skip</button>
+    <button type="button" id="mute">Mute voice</button>
+    <button type="button" id="finish">End game</button>
+  </nav>
+  <button type="button" id="curtain"><span>Déjà Vu</span><small>Click to open the show, then press F for full screen</small></button>
+</main>
+<script type="module" src="/tv/tv.js"></script>
+</body>
+</html>
