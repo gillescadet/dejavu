@@ -2,7 +2,7 @@
   "id": "/tv",
   "start_url": "/tv",
   "scope": "/",
-  "name": "Déjà Vu TV",
+  "name": "Déjà Vu",
   "short_name": "Déjà Vu",
   "display": "fullscreen",
   "background_color": "#0C4A44",

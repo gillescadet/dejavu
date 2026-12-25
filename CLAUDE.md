@@ -15,7 +15,7 @@ npm test                                           # all tests, offline
 node --test --test-name-pattern="unknown code"     # one test, by name
 ```
 
-Two icons on the Desktop, Déjà Vu Registration and Déjà Vu TV, open the pages in their own window and start the game if it is not running (`tools/open-page.sh`; its log is `data/game.log`). `tools/install-apps.sh` recreates them. A game started that way does not stop with the window: end it with `pkill -f server/index.js`.
+One icon on the Desktop, Déjà Vu, opens the TV page in its own window and starts the game if it is not running (`tools/open-page.sh`; its log is `data/game.log`). `tools/install-apps.sh` recreates it. A game started that way does not stop with the window: end it with `pkill -f server/index.js`.
 
 The TV page is also the single page the host asked for: its Registration button opens `/` in a frame on top of the game, and pauses a round in progress until the way back.
 
