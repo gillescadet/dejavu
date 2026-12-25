@@ -55,13 +55,23 @@ body { background: #14201E; overflow: hidden; }
 
 /* ---- Round intro */
 .intro { background: var(--lemon); color: var(--ink-warm); text-align: center; }
-.intro .over { position: relative; margin-top: 140px; font-size: 34px; font-weight: 800; }
-.intro h1 { position: relative; margin-top: 6px; font-size: 170px; }
+.intro .over { position: relative; margin-top: 112px; font-size: 38px; font-weight: 800; }
+.intro .icon { position: relative; margin-top: 30px; font-size: 170px; line-height: 1.15; }
+.intro.on .icon { animation: swell .7s .1s cubic-bezier(.2, .9, .3, 1.2) backwards; }
+.intro h1 { position: relative; margin-top: 22px; white-space: nowrap; }
+#introFaces { position: relative; margin: 46px auto 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+#introFaces[hidden] { display: none; }
+#introFaces .face { flex: none; width: var(--size); height: var(--size); border: 4px solid #FFFFFF; animation: bob 2.8s ease-in-out infinite; }
+/* A round about one of the players looks like no other, from the first second to the last. */
+.intro.about-player { background: var(--cranberry-deep); color: #FFFFFF; }
+.intro.about-player h1 { color: var(--lemon); }
+.intro.about-player .twist { background: var(--spruce); }
 .intro.on h1 { animation: slam .7s .25s backwards; }
-.intro .kind { position: relative; margin-top: 14px; font-size: 40px; font-weight: 800; }
-.intro.twisted .over { margin-top: 44px; }
-.intro.twisted h1 { font-size: 110px; }
-.twist { position: relative; width: 860px; margin: 34px auto 0; padding: 26px 40px 34px; border-radius: 48px; background: var(--cranberry-deep); color: #FFFFFF; }
+.intro.twisted .over { margin-top: 50px; }
+.intro.twisted .icon { margin-top: 8px; font-size: 92px; }
+.intro.twisted h1 { margin-top: 10px; }
+.intro.twisted #introFaces { margin-top: 18px; }
+.twist { position: relative; width: 860px; margin: 26px auto 0; padding: 22px 40px 30px; border-radius: 48px; background: var(--cranberry-deep); color: #FFFFFF; }
 .intro.on .twist { animation: slam .7s 1.2s backwards; }
 .twist span { font-size: 24px; font-weight: 800; color: var(--lemon); }
 .twist h2 { font-size: 84px; color: var(--lemon); }
@@ -79,7 +89,12 @@ body { background: #14201E; overflow: hidden; }
 #ring g.next { animation: flicker .32s steps(2, jump-none) infinite; }
 @keyframes flicker { from { opacity: 1; } to { opacity: .35; } }
 #rule { position: absolute; left: 50%; top: -4px; transform: translateX(-50%); padding: 7px 22px; border-radius: 24px; background: var(--cranberry-deep); font-size: 20px; font-weight: 800; white-space: nowrap; }
-#rule:empty { display: none; }
+#rule:empty, #category:empty { display: none; }
+#category { position: absolute; z-index: 3; left: 50%; bottom: -8px; transform: translateX(-50%); padding: 6px 26px; border-radius: 28px; background: var(--lemon); color: var(--ink-warm); font-size: 28px; font-weight: 800; white-space: nowrap; }
+.playing.about-player { background: var(--cranberry-deep); }
+.playing.about-player #rule { background: var(--spruce); }
+.playing.about-player #category { font-size: 36px; animation: nudge 2.4s ease-in-out infinite; }
+@keyframes nudge { 0%, 70%, 100% { scale: 1; } 80% { scale: 1.12; } 90% { scale: .97; } }
 .status { position: absolute; left: 237px; top: 574px; width: 806px; display: flex; align-items: center; justify-content: space-between; }
 .status p { width: 240px; font-size: 22px; font-weight: 700; line-height: 1.25; white-space: pre-line; }
 .status p:last-child { text-align: right; }

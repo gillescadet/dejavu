@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { announce } from './categories.js';
 import { TWISTS } from './twists.js';
 
 const MAX_GUESS = 40;
@@ -7,6 +8,7 @@ const WARM_GIFT = 10;
 const POP_FROM = 0.8; // wrong balloons pop in the last part of each picture: 3 s of 15, too short to copy one
 const ROUNDS_PER_PLAYER = 2; // one about each guest, and as many about anything else
 const MIN_ROUNDS = 6;
+const FACES_MS = 2500; // a round about a player is introduced for longer: everyone looks around the table
 const MIN_FLIGHT_MS = 1200; // long enough to read a balloon before it pops
 const LAST_VERDICTS_MS = 4000; // how long the end of a picture waits for the judge
 const WRONG = new Set(['wrong', 'warm', 'decoy']);
@@ -15,7 +17,7 @@ const UNUSED = new Set(['void', 'french', 'tooTrue']); // verdicts that leave th
 // The rules of the game and nothing else: no network, no AI, no files.
 //
 // `supply.prepare(number, context, onProgress)` returns a round that fills in over time:
-//   { answer, kind, accept: { en, fr }, whispers, hint, twist, subjectId, pictures: [5 URLs or null] }
+//   { answer, category, accept: { en, fr }, whispers, hint, twist, subjectId, pictures: [5 URLs or null] }
 // `judge({ round, text, frenchOnly })` resolves to correct, warm, wrong or french (right, wrong language).
 // `jury({ answer, guesses })` ranks the wrong guesses for the funniest and silliest prizes.
 //
@@ -306,10 +308,10 @@ export class Game extends EventEmitter {
       players: this.#standings().map((player) => this.#card(player)),
     };
     if (phase === 'lobby' && this.#resumable) view.resumeAt = this.#resumable.number + 1;
-    if (phase === 'intro') Object.assign(view, { kind: round.kind, twist });
+    if (phase === 'intro') Object.assign(view, { category: this.#category, twist });
     if (phase === 'playing') {
       Object.assign(view, {
-        kind: round.kind,
+        category: this.#category,
         twist,
         frame: this.frame,
         frames: this.#settings.values.length,
@@ -357,7 +359,7 @@ export class Game extends EventEmitter {
     };
     const { round } = this;
     if (this.phase === 'intro' || this.phase === 'playing') {
-      view.kind = round.kind;
+      view.category = this.#category;
       view.twist = round.twist && { id: round.twist, ...TWISTS[round.twist] };
       view.subject = round.subjectId === id;
       view.hint = this.#hinted.has(id) ? round.hint : null;
@@ -462,9 +464,14 @@ export class Game extends EventEmitter {
     this.#drying = false;
     this.#closing = false;
     this.phase = 'intro';
-    this.#moment('intro', { number: this.number, final: this.#isLastRound, twist: TWISTS[this.round.twist] });
-    this.#after(this.round.twist ? this.#settings.twistMs : this.#settings.introMs, () => this.#play());
+    this.#moment('intro', { number: this.number, final: this.#isLastRound, twist: TWISTS[this.round.twist], category: this.#category });
+    this.#after((this.round.twist ? this.#settings.twistMs : this.#settings.introMs) + (this.round.subjectId ? FACES_MS : 0), () => this.#play());
     this.#changed();
+  }
+
+  // Everyone may know that the round is about a player, but never which one.
+  get #category() {
+    return announce(this.round.subjectId ? 'player' : this.round.category);
   }
 
   #play() {
@@ -570,7 +577,6 @@ export class Game extends EventEmitter {
     const [first] = finds;
     const result = {
       answer: round.answer,
-      kind: round.kind,
       picture: round.pictures[4] ?? round.pictures.findLast(Boolean),
       finders: finds.map((guess) => {
         let points = this.#value(guess.frame);
@@ -592,7 +598,7 @@ export class Game extends EventEmitter {
     }
     this.#history.push({
       answer: round.answer,
-      kind: round.kind,
+      category: round.category,
       guest: Boolean(subjectId),
       solvedOnPicture: first ? first.frame + 1 : null,
       foundBy: finds.length,

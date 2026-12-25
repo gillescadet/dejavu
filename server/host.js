@@ -22,7 +22,8 @@ const RULES = [
   ['Double! Tap it before a round, and everything you win in that round counts twice.', 'double'],
   ['Whisper! A secret clue, just for you. But your right answer is then worth half.', 'whisper'],
   ['Sabotage! Choose a rival, and they miss the next picture.', 'sabotage'],
-  ['And beware... many rounds are about one of you. Answer the questions on your phone, and you will get yours!'],
+  ['Before each round, I will tell you what to look for. An animal, a movie, a place... or one of you!'],
+  ['Yes, you! Answer the questions on your phone, and one round will be about you.'],
   ['Now, let us see what the painter has made for us.'],
 ];
 const PICTURES = [
@@ -98,9 +99,10 @@ export class Host {
     this.#busyUntil = 0;
   }
 
-  async #intro({ number, final, twist }) {
+  async #intro({ number, final, twist, category }) {
     const scene = (this.#sequence += 1);
-    const opening = final ? 'The last round! Everything counts double.' : `Round ${ORDINALS[number] ?? number}.`;
+    const about = category.id === 'player' ? 'And this time... it is one of you! Look around the table.' : category.title;
+    const opening = `${final ? 'The last round! Everything counts double.' : `Round ${ORDINALS[number] ?? number}.`} ${about}`;
     await this.#say(twist ? `${opening} And a twist! ${twist.title.replace(/ !$/, '!')}${/[!?.]$/.test(twist.title) ? '' : '.'} ${twist.text}` : opening, HIGH, { scene });
   }
 

@@ -23,7 +23,6 @@ const LAYOUTS = [
   { players: Infinity, width: 110, places: [0, 1, 2, 3, 4].flatMap((row) => [[2, 6 + row * 118], [114, 6 + row * 118]]) },
 ];
 const PRIZES = { funniest: ['Funniest', '😂'], silliest: ['Silliest', '🤪'] };
-const KINDS = { person: 'It’s a person', place: 'It’s a place', thing: 'It’s a thing' };
 const QUIPS = [
   'Mixing the colours…', 'Please do not lick the paint.', 'The painter asks for one more cookie.',
   'Is that a masterpiece or a mistake?', 'Hold your balloons, nearly there.', 'Real art takes at least half a minute.',
@@ -310,10 +309,28 @@ function showWaitingText(text) {
 function renderIntro() {
   if (showing === 'intro') return;
   showing = 'intro';
-  const { twist } = view;
-  $('introOver').textContent = view.final ? 'Everything counts double' : view.number === 1 ? `Here we go, ${plural(view.total, 'round')}!` : `${view.number} of ${view.total}`;
-  $('introTitle').textContent = view.final ? 'Last round!' : `Round ${view.number}`;
-  $('introKind').textContent = KINDS[view.kind];
+  const { twist, category } = view;
+  const aboutPlayer = category?.id === 'player';
+  $('introOver').textContent = view.final ? 'Last round! Everything counts double' : `Round ${view.number} of ${view.total}`;
+  // What to look for is the biggest thing on the screen, on one line.
+  const title = category?.title ?? `Round ${view.number}`;
+  $('introTitle').textContent = title;
+  $('introTitle').style.fontSize = `${Math.min(twist ? 104 : 150, 2050 / title.length)}px`;
+  $('introIcon').textContent = category?.icon ?? '';
+  $('introIcon').hidden = aboutPlayer;
+  $('introFaces').hidden = !aboutPlayer;
+  if (aboutPlayer) {
+    // Every player, whoever has already had a round: the faces must not give anything away.
+    const perRow = !twist && view.players.length > 10 ? Math.ceil(view.players.length / 2) : view.players.length; // two rows when there is room
+    $('introFaces').style.setProperty('--size', `${Math.min(twist ? 92 : perRow < view.players.length ? 104 : 150, Math.floor(1160 / perRow) - 10)}px`);
+    $('introFaces').style.maxWidth = `calc((var(--size) + 10px) * ${perRow})`;
+    $('introFaces').replaceChildren(...view.players.map((player, index) => {
+      const portrait = face(player);
+      portrait.style.animationDelay = `${index * -0.35}s`;
+      return portrait;
+    }));
+  }
+  $('intro').classList.toggle('about-player', aboutPlayer);
   $('intro').classList.toggle('twisted', Boolean(twist));
   $('introTwist').hidden = !twist;
   if (twist) {
@@ -344,6 +361,8 @@ function renderPlaying(previous) {
   $('points').textContent = plural(value, 'point');
   $('roundText').textContent = `${view.final ? 'Last round, double points' : `Round ${view.number} of ${view.total}`}\nPicture ${frame + 1} of ${frames}`;
   $('rule').textContent = twist ? `${twist.title}: ${twist.text}` : '';
+  $('category').textContent = view.category ? `${view.category.icon} ${view.category.title}` : '';
+  $('playing').classList.toggle('about-player', view.category?.id === 'player');
   for (const guess of view.balloons) {
     if (!balloons.has(guess.id) && !guess.popped) launch(guess);
     const balloon = balloons.get(guess.id);

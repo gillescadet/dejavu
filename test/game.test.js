@@ -6,6 +6,7 @@ import { loadSettings } from '../server/settings.js';
 
 const settings = { ...loadSettings({}), rounds: 3, twistEvery: 0 };
 const { pictureMs, introMs, revealMs, leaderboardMs } = settings;
+const facesMs = 2500; // a round about a player is introduced for longer
 const popMs = pictureMs * 0.8; // when the first wrong balloon pops
 
 beforeEach(() => {
@@ -31,7 +32,7 @@ function table(names, { rounds = {}, overrides = {}, random = () => 0.99, isConn
   const supply = {
     prepare(number, context, onProgress) {
       const round = {
-        answer: 'croissant', kind: 'thing', accept: { en: ['croissant'], fr: ['croissant'] }, hint: 'low hint',
+        answer: 'croissant', category: 'dish', accept: { en: ['croissant'], fr: ['croissant'] }, hint: 'low hint',
         whispers: ['w1', 'w2', 'w3', 'w4'], twist: null, subjectId: context.subject?.id ?? null,
         pictures: ['p1', 'p2', 'p3', 'p4', 'p5'], ...rounds[number],
       };
@@ -55,7 +56,7 @@ function table(names, { rounds = {}, overrides = {}, random = () => 0.99, isConn
   const game = new Game({ players, settings: { ...settings, ...overrides }, supply, judge, jury, random, isConnected, saved });
   for (const id of names) game.join(id);
   const score = (id) => players.get(id).score;
-  return { game, players, requests, slow, score, juries, async toRound() { game.start(); await pass(introMs); } };
+  return { game, players, requests, slow, score, juries, async toRound() { game.start(); await pass(introMs + (game.round?.subjectId ? facesMs : 0)); } };
 }
 
 test('a round shows four pictures, then the reveal, then the leaderboard', async () => {
@@ -520,4 +521,23 @@ test('a guest whose round is replaced by a saved one gets another round later', 
   requests[1].onProgress();
   game.skip();
   assert.equal(requests[2].context.subject?.id, 'Tom');
+});
+
+test('everyone is told what to look for, and that a round is about a player, but never which one', async () => {
+  const plain = table(['Léa', 'Tom']);
+  await plain.toRound();
+  assert.equal(plain.game.tvView().category.title, 'It’s something to eat!');
+  assert.equal(plain.game.phoneView('Tom').category.question, 'Which food is it?');
+
+  // Whoever it is about, the TV and the other phones must receive exactly the same.
+  const [zoe, lea] = ['Zoé', 'Léa'].map((name) => table(['Léa', 'Tom', 'Zoé'], { rounds: { 1: { answer: name, subjectId: name, accept: { en: [name], fr: [name] } } } }).game);
+  zoe.start();
+  lea.start();
+  for (const phase of ['intro', 'playing']) {
+    assert.deepEqual([zoe.phase, zoe.tvView().category.title, zoe.phoneView('Tom').category.id], [phase, 'It’s one of you!', 'player']);
+    assert.deepEqual(zoe.tvView(), lea.tvView());
+    assert.deepEqual(zoe.phoneView('Tom'), lea.phoneView('Tom'));
+    assert.deepEqual([zoe.phoneView('Zoé').subject, zoe.phoneView('Tom').subject], [true, false]);
+    await pass(introMs + facesMs);
+  }
 });

@@ -176,7 +176,7 @@ function render(next) {
     // Only the button is blocked. Disabling the box would close the keyboard, and time is short.
     $('send').disabled = Boolean(next.refusal);
     $('send').textContent = next.subject ? 'Send a decoy' : 'Send my balloon';
-    $('guessLabel').textContent = next.refusal ? next.refusal : next.french ? 'What is it, in French?' : { person: 'Who is it?', place: 'Where is it?', thing: 'What is it?' }[next.kind];
+    $('guessLabel').textContent = next.refusal ? next.refusal : `${next.category?.question ?? 'What is it?'}${next.french ? ' In French!' : ''}`;
     if (previous?.phase === 'playing' && previous.frame !== next.frame) buzz(60);
   }
   show(...messageFor(next));
@@ -189,7 +189,8 @@ function messageFor({ phase, player, rank, playing, paused, twist, subject, resu
   if (phase === 'waiting') return ['Look at the TV', rest.briefing ? 'The host is explaining the rules.' : 'The painter is at work on the next round.', 'ice'];
   if (phase === 'intro') {
     if (subject) return subjectMessage(rest);
-    return [rest.number === rest.total ? 'Last round!' : `Round ${rest.number} of ${rest.total}`, twist ? `${twist.title}\n${twist.text}` : 'Eyes on the TV…', 'gold'];
+    const round = rest.number === rest.total ? 'Last round!' : `Round ${rest.number} of ${rest.total}.`;
+    return [rest.category?.title ?? round, `${round} ${twist ? `Twist: ${twist.title}\n${twist.text}` : 'Eyes on the TV…'}`, rest.category?.id === 'player' ? 'pink' : 'gold'];
   }
   if (phase === 'playing') return playingMessage({ guess, subject, ...rest });
   if (phase === 'reveal') return revealMessage(result);
@@ -209,14 +210,14 @@ function subjectMessage({ subjectShare }) {
   return ['Psst… it’s you!', `This round is about you. Keep a straight face, or send free decoys. The later they find you, the more you earn. If nobody does, you get nothing.${now}`, 'pink'];
 }
 
-function playingMessage({ guess, subject, sabotagedBy, value, closing, ...rest }) {
+function playingMessage({ guess, subject, sabotagedBy, value, closing, category, ...rest }) {
   if (subject && !guess?.current) return subjectMessage(rest);
   if (sabotagedBy) return ['Sabotaged!', `${sabotagedBy} blocked you for this picture. Remember that.`, 'red'];
   const said = `“${guess?.text}”`;
   if (!guess?.current) {
     if (closing) return ['Time’s up!', 'Checking the last balloons…', 'ice'];
     const warm = guess?.verdict === 'warm' ? `You were warm with ${said}. ` : '';
-    return ['What do you see?', `${warm}The first right answer wins ${plural(value, 'point')}, the others half. No idea? Be funny!`];
+    return [category?.title ?? 'What do you see?', `${warm}The first right answer wins ${plural(value, 'point')}, the others half. No idea? Be funny!`];
   }
   return {
     warm: ['You’re warm!', `${said} is close. Only you can see this.`, 'gold'],

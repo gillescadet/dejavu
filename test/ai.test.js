@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { Archive } from '../server/archive.js';
+import { CATEGORIES, EXTRAS, FAVOURITES } from '../server/categories.js';
 import { Host } from '../server/host.js';
 import { createJury } from '../server/jury.js';
 import { ENOUGH, Interviewer, MAX_QUESTIONS } from '../server/interviewer.js';
@@ -15,7 +16,7 @@ import { createVoice } from '../server/voice.js';
 const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
 const until = async (check) => { for (let i = 0; i < 200; i += 1) { if (check()) return; await tick(); } throw new Error('timed out'); };
 const context = { subject: null, others: [], twist: false, history: [] };
-const written = (answer) => ({ answer, kind: 'thing', accept: { en: [answer], fr: [] }, prompts: ['1', '2', '3', '4', '5'], whispers: ['a', 'b', 'c', 'd'], hint: 'h', twist: null });
+const written = (answer) => ({ answer, category: 'animal', accept: { en: [answer], fr: [] }, prompts: ['1', '2', '3', '4', '5'], whispers: ['a', 'b', 'c', 'd'], hint: 'h', twist: null });
 
 function supplyWith(t, { write, paint, patienceMs }) {
   const dir = mkdtempSync(path.join(tmpdir(), 'dejavu-'));
@@ -56,15 +57,18 @@ test('one failed painting is tried again, and one that fails twice is covered by
   assert.equal(archive.all().length, 0, 'an incomplete round is not saved');
 });
 
-test('people, places and things come up equally often, apart from the rounds about guests', async (t) => {
-  const kinds = [];
-  const { supply } = supplyWith(t, { write: async ({ kind, subject }) => { if (!subject) kinds.push(kind); return written(`answer ${kinds.length}`); }, paint: paintFile });
-  for (let i = 1; i <= 9; i += 1) {
+test('animals, places, food and movies come up in every five rounds, apart from the rounds about guests', async (t) => {
+  const asked = [];
+  const { supply } = supplyWith(t, { write: async ({ category, subject }) => { if (subject) assert.equal(category, 'player'); else asked.push(category); return written(`answer ${asked.length}`); }, paint: paintFile });
+  for (let i = 1; i <= 20; i += 1) {
     supply.prepare(i, context, () => {});
     supply.prepare(i, { ...context, subject: { id: 'x', name: 'Tom' } }, () => {});
   }
-  await until(() => kinds.length === 9);
-  for (const kind of ['person', 'place', 'thing']) assert.equal(kinds.filter((one) => one === kind).length, 3);
+  await until(() => asked.length === 20);
+  const count = (list, categories) => list.filter((one) => categories.includes(one)).length;
+  for (let i = 0; i < 20; i += 5) for (const group of Object.values(FAVOURITES)) assert.equal(count(asked.slice(i, i + 5), group), 1);
+  for (const group of Object.values(EXTRAS)) assert.equal(count(asked, group), 2);
+  for (const one of asked) assert.ok(CATEGORIES[one].themes.length, `${one} exists`);
 });
 
 test('unseen saved rounds come first, then those seen longest ago, also after a restart', async (t) => {

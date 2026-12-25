@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { PICTURES } from './archive.js';
-import { KINDS } from './writer.js';
+import { EXTRAS, FAVOURITES } from './categories.js';
 
 const PATIENCE_MS = 150_000; // after this, a round that cannot start is replaced by a saved one
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 // Hands rounds to the game. The AI writes and paints each one live, five pictures in parallel.
 // Every finished round is saved, and saved rounds step in when the AI is slow or fails.
@@ -15,7 +16,8 @@ export class Supply {
   #patience;
   #used = new Set(); // answers handed out since the server started
   #twists = [];
-  #kinds = []; // what the next rounds are about: every kind comes up once before any comes back
+  #groups = []; // what the next rounds are about, as lists of categories
+  #extra = 'things';
   // Set while the AI does not deliver: { left: saved rounds nobody has seen, stuck: no saved round at all }.
   trouble = null;
 
@@ -30,7 +32,7 @@ export class Supply {
   // Returns at once with an empty round, then fills it in and calls onProgress each time.
   prepare(number, context, onProgress) {
     const round = {
-      answer: null, kind: null, accept: { en: [], fr: [] }, whispers: [], hint: null, twist: null,
+      answer: null, category: null, accept: { en: [], fr: [] }, whispers: [], hint: null, twist: null,
       subjectId: context.subject?.id ?? null, others: context.others, pictures: Array(PICTURES).fill(null),
     };
     const report = () => { if (!round.replaced) onProgress(); };
@@ -58,7 +60,7 @@ export class Supply {
     const { subject } = context;
     if (this.#twists.length >= 6) this.#twists = this.#twists.slice(-2);
     const avoid = [...new Set([...this.#archive.all().map(({ answer }) => answer), ...this.#used])];
-    const brief = { ...context, avoid, usedTwists: this.#twists, kind: subject ? 'person' : this.#nextKind() };
+    const brief = { ...context, avoid, usedTwists: this.#twists, category: subject ? 'player' : this.#nextCategory() };
     const text = await this.#write(brief).catch((error) => {
       console.error(`Round ${number}: the writer failed (${error.message}). Trying once more.`);
       return this.#write(brief);
@@ -104,9 +106,13 @@ export class Supply {
     report();
   }
 
-  #nextKind() {
-    if (!this.#kinds.length) this.#kinds = [...KINDS].sort(() => Math.random() - 0.5);
-    return this.#kinds.pop();
+  // Every five rounds: each favourite once, then a famous person or a thing, in turn.
+  #nextCategory() {
+    if (!this.#groups.length) {
+      this.#extra = this.#extra === 'people' ? 'things' : 'people';
+      this.#groups = [...Object.values(FAVOURITES), EXTRAS[this.#extra]].sort(() => Math.random() - 0.5);
+    }
+    return pick(this.#groups.pop());
   }
 
   #unseen() {
@@ -117,7 +123,7 @@ export class Supply {
   #replace(round) {
     const unseen = this.#unseen();
     const oldest = () => this.#archive.all().sort((a, b) => (a.seen ?? '').localeCompare(b.seen ?? ''))[0];
-    const choice = unseen.length ? unseen[Math.floor(Math.random() * unseen.length)] : oldest();
+    const choice = unseen.length ? pick(unseen) : oldest();
     if (!choice) return false;
     const { folder, files, prompts, guest, twist, seen, ...text } = choice;
     this.#archive.markSeen(folder);
