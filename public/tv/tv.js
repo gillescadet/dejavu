@@ -61,6 +61,7 @@ $('continue').onclick = () => host('continue');
 $('pause').onclick = () => host(view.paused ? 'resume' : 'pause');
 $('skip').onclick = () => host('skip');
 $('finish').onclick = () => { if (confirm('End the game now and show the podium?')) host('finish'); };
+$('reset').onclick = () => { if (confirm('Go back to the welcome page? This game stops and all scores return to zero. Players stay registered.')) host('reset'); };
 $('mute').onclick = () => host('mute');
 $('register').onclick = openRegistration;
 $('lobbyRegister').onclick = openRegistration;
@@ -121,12 +122,18 @@ function render(next) {
   $('continue').textContent = `Continue from round ${next.resumeAt}`;
   $('start').textContent = next.resumeAt ? 'Start again' : next.phase === 'podium' ? 'Play again' : 'Start the game';
   for (const id of ['pause', 'skip', 'finish']) $(id).hidden = isIdle();
+  $('reset').hidden = next.phase === 'lobby';
   $('pause').textContent = next.paused ? 'Resume' : 'Pause';
   $('mute').textContent = next.muted ? 'Unmute voice' : 'Mute voice';
   if (next.muted) sound.hush();
   effects.snowing = ['lobby', 'waiting', 'intro', 'leaderboard', 'podium'].includes(next.phase);
 
   if (next.phase !== previous?.phase) showing = null;
+  if (next.phase === 'lobby' && previous && previous.phase !== 'lobby') {
+    sound.hush();
+    effects.clear();
+    $('caption').classList.remove('on');
+  }
   ({ lobby: renderLobby, waiting: renderWaiting, intro: renderIntro, playing: renderPlaying, reveal: renderReveal, leaderboard: renderLeaderboard, podium: renderPodium })[next.phase](previous);
   updateMusic();
 }

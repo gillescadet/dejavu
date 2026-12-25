@@ -46,7 +46,7 @@ class HttpError extends Error {
   }
 }
 
-const GAME_ACTIONS = new Set(['start', 'continue', 'pause', 'resume', 'skip', 'finish']);
+const GAME_ACTIONS = new Set(['start', 'continue', 'pause', 'resume', 'skip', 'finish', 'reset']);
 
 // Tests replace `ask`, `paint` and `speak`, which reach AI services.
 export async function startServer({

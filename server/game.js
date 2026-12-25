@@ -147,6 +147,29 @@ export class Game extends EventEmitter {
     this.#podium();
   }
 
+  // Back to the welcome page, as if nothing had been played. Guests keep their code, photo and
+  // answers. Verdicts and paintings still under way belong to a round that is no longer here.
+  reset() {
+    if (this.phase === 'lobby') return;
+    this.stop();
+    for (const player of this.#players.all()) player.score = 0;
+    this.#players.save();
+    this.#queue = [];
+    this.#guesses = [];
+    this.#leaderboard = [];
+    this.#result = null;
+    this.#prizesDue = false;
+    this.#closing = false;
+    this.#drying = false;
+    this.round = null;
+    this.number = 0;
+    this.paused = false;
+    this.phase = 'lobby';
+    this.emit('progress', null);
+    this.#moment('reset');
+    this.#changed();
+  }
+
   stop() {
     clearTimeout(this.#timer?.handle);
     this.#timer = null;

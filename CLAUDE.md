@@ -41,7 +41,7 @@ The screens do not run: they load a `support.js` that is not in the repo. `<x-dc
 - **30 rounds** (`ROUNDS` in `.env`; the code's default stays 10).
 - **Leaderboard after every round**, and it stays until every connected player has tapped Ready. The host may skip.
 - **Christmas theme** for the design: snow, fairy lights, trees, baubles.
-- **The admin is Gilles** (`ADMIN_NAME`): Start, Continue, Pause, Skip, End game and Mute on their phone. The server refuses these from other phones. The TV page on the MacBook has the same buttons as a backup.
+- **The admin is Gilles** (`ADMIN_NAME`): Start, Continue, Pause, Skip, End game (to the podium), Reset (to the welcome page, scores at zero) and Mute on their phone. The server refuses these from other phones. The TV page on the MacBook has the same buttons as a backup.
 - **Names are unique.** Guests can retake their photo and keep their code and score. Deleting a guest requires typing their exact name, checked by the page and by the server.
 - **Wrong guesses are free.** Nothing lowers a score.
 - **Up to 20 players**, each with their own phone.

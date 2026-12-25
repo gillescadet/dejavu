@@ -379,6 +379,42 @@ test('an interrupted game continues at the next round with scores, jokers and gu
   assert.equal(second.game.continue(), false, 'a finished game cannot be continued');
 });
 
+test('a reset at any moment leads back to a clean lobby, and nothing left over reaches the next game', async () => {
+  const { game, slow, score, requests, toRound } = table(['Léa', 'Tom', 'Zoé']);
+  const saved = [];
+  game.on('progress', (progress) => saved.push(progress));
+  await toRound();
+  game.guess('Léa', 'croissant');
+  game.guess('Tom', 'funny hat');
+  game.guess('Zoé', 'slow one');
+  await pass(pictureMs);
+  game.reset(); // while a verdict is awaited
+  slow.get('slow one')('correct');
+  requests[0].onProgress();
+  await pass(pictureMs * 6);
+  assert.deepEqual([game.phase, game.number, game.tvView().resumeAt, score('Zoé')], ['lobby', 0, undefined, 0]);
+  assert.equal(saved.at(-1), null, 'there is nothing to continue');
+
+  await toRound();
+  game.guess('Léa', 'croissant');
+  game.guess('Tom', 'funny hat');
+  await pass(pictureMs);
+  assert.equal(game.phase, 'reveal');
+  assert.equal(score('Léa'), 100);
+  game.reset(); // during the reveal, with points already given
+  assert.deepEqual([game.phase, score('Léa'), score('Tom')], ['lobby', 0, 0]);
+  assert.equal(game.phoneView('Léa').phase, 'lobby');
+
+  game.start();
+  game.finish(); // before the first picture
+  game.reset(); // from the podium
+  assert.equal(game.phase, 'lobby');
+  await toRound();
+  game.pause();
+  game.reset();
+  assert.deepEqual([game.phase, game.paused], ['lobby', false]);
+});
+
 test('pausing stops the clock and the guesses, and the picture ends only after resuming', async () => {
   const { game, slow, toRound } = table(['Léa', 'Tom']);
   await toRound();

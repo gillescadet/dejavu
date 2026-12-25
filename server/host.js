@@ -63,7 +63,7 @@ export class Host {
     this.#show = show;
     game.on('moment', (moment) => {
       const { type, ...details } = moment;
-      const handler = { start: this.#start, waiting: null, intro: this.#intro, picture: this.#picture, miss: this.#miss, sabotage: this.#sabotage, reveal: this.#reveal, prizes: this.#prizes, leaderboard: this.#leaderboard, podium: this.#podium }[type];
+      const handler = { start: this.#start, waiting: null, intro: this.#intro, picture: this.#picture, miss: this.#miss, sabotage: this.#sabotage, reveal: this.#reveal, prizes: this.#prizes, leaderboard: this.#leaderboard, podium: this.#podium, reset: this.#fallSilent }[type];
       handler?.call(this, details).catch((error) => console.error('The host lost the thread:', error.message));
     });
   }
@@ -79,6 +79,12 @@ export class Host {
       const seconds = await this.#say(text, HIGH, { scene, rule: true });
       await wait((seconds + 0.5) * 1000);
     }
+  }
+
+  // Drops every line meant for the game that has just been cut short.
+  async #fallSilent() {
+    this.#sequence += 1;
+    this.#busyUntil = 0;
   }
 
   async #intro({ number, final, twist }) {

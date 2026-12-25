@@ -101,6 +101,7 @@ $('hostContinue').onclick = () => host('continue');
 $('hostPause').onclick = () => host(view.paused ? 'resume' : 'pause');
 $('hostSkip').onclick = () => host('skip');
 $('hostFinish').onclick = () => { if (confirm('End the game now and show the podium?')) host('finish'); };
+$('hostReset').onclick = () => { if (confirm('Go back to the welcome page? This game stops and all scores return to zero. Players stay registered.')) host('reset'); };
 
 $('hostMute').onclick = () => host('mute');
 
@@ -121,6 +122,7 @@ function renderAdmin(isAdmin, muted, trouble) {
   $('hostContinue').textContent = `Continue from round ${view.resumeAt}`;
   $('hostStart').textContent = view.resumeAt ? 'Start again' : view.phase === 'podium' ? 'Play again' : 'Start the game';
   for (const id of ['hostPause', 'hostSkip', 'hostFinish']) $(id).hidden = idle;
+  $('hostReset').hidden = view.phase === 'lobby';
   $('hostPause').textContent = view.paused ? 'Resume' : 'Pause';
 }
 
