@@ -30,11 +30,6 @@ connect({
   },
 });
 
-// This page has its own window on the laptop while the TV shows the game. With a single screen,
-// the TV page opens it on top of the game instead, and then it needs a way back.
-$('back').hidden = window.parent === window;
-$('back').onclick = () => window.parent.postMessage('back to the game', location.origin);
-
 $('shoot').onclick = () => {
   if (mode === 'camera') return takePhoto();
   if (mode === 'photo') mode = 'camera';

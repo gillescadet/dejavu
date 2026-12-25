@@ -80,17 +80,18 @@ export async function startServer({
   const isAdmin = (player) => Boolean(settings.admin) && sameName(player.name, settings.admin);
   const hub = new Hub({
     players, game,
-    extras: (player) => ({ admin: isAdmin(player), muted: host.muted, trouble: isAdmin(player) ? supply.trouble : null, spare: name && `${name}:${listeningOn}`, interview: interviewer.view(player) }),
+    extras: (player) => ({ admin: isAdmin(player), muted: host.muted, trouble: isAdmin(player) ? supply.trouble : null, voices: isAdmin(player) && game.phase === 'lobby' ? speak.list?.() : null, spare: name && `${name}:${listeningOn}`, interview: interviewer.view(player) }),
     isMuted: () => host.muted,
   });
   game.on('moment', ({ type, by, target }) => {
     if (type === 'sabotage') hub.toScreens({ type: 'toast', text: `${by} sabotages ${target}!` });
   });
 
-  function onPhoneMessage(ws, id, { type, text, target, action }) {
+  function onPhoneMessage(ws, id, { type, text, target, action, voice }) {
     const player = players.get(id);
     if (!player) return; // deleted a moment ago
     if (type === 'host' && isAdmin(player)) return onScreenMessage({ type, action });
+    if (type === 'voice' && isAdmin(player)) return playVoice(voice).catch((error) => console.error(`Voice: ${error.message}`));
     if (type === 'interview') {
       if (action === 'start') interviewer.start(player);
       if (action === 'answer') interviewer.answer(player, text);
@@ -107,6 +108,16 @@ export async function startServer({
     if (!Object.hasOwn(actions, type)) return;
     const reason = actions[type]();
     if (reason) send(ws, { type: 'refused', action: type, reason });
+  }
+
+  // Chosen on the host's phone, heard on the TV.
+  async function playVoice(id) {
+    if (game.phase !== 'lobby') return;
+    const sample = await speak.choose?.(id);
+    if (!sample) return;
+    hub.refresh();
+    const { name } = speak.list().voices.find((voice) => voice.id === id);
+    hub.toScreens({ type: 'sample', name, url: media.publish(sample.file), spare: sample.spare });
   }
 
   function onScreenMessage({ type, action }) {

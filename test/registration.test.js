@@ -15,7 +15,15 @@ let dataDir;
 let game;
 
 const offline = async () => { throw new Error('offline in tests'); };
-const start = (port = 0) => startServer({ port, dataDir, address: () => '192.168.1.50', settings: loadSettings({ ADMIN_NAME: 'Gilles' }), ask: offline, paint: offline, speak: async () => null });
+const start = (port = 0) => startServer({ port, dataDir, address: () => '192.168.1.50', settings: loadSettings({ ADMIN_NAME: 'Gilles' }), ask: offline, paint: offline, speak: voice() });
+// A voice that says nothing, but can be chosen.
+const voice = () => {
+  let current = 'one';
+  return Object.assign(async () => null, {
+    list: () => ({ voices: [{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }], current }),
+    choose: async (id) => { current = id; return { file: '/nowhere/two.mp3', spare: false }; },
+  });
+};
 
 beforeEach(async () => {
   dataDir = mkdtempSync(path.join(tmpdir(), 'dejavu-'));
@@ -191,6 +199,13 @@ test('only the admin can run the game from a phone, and players in a game cannot
   guest.socket.send(JSON.stringify({ type: 'guess', text: 'too early' }));
   await guest.until(({ type }) => type === 'refused'); // so the start before it was handled too
   assert.equal((await call('POST', `/api/players/${tom.id}/delete`, { body: { name: 'wrong' } })).status, 422, 'still in the lobby');
+
+  guest.socket.send(JSON.stringify({ type: 'voice', voice: 'two' }));
+  assert.equal((await guest.until(({ type }) => type === 'phone')).voices, null, 'only the admin sees the voices');
+  admin.socket.send(JSON.stringify({ type: 'voice', voice: 'two' }));
+  const sample = await screen.until(({ type }) => type === 'sample');
+  assert.deepEqual([sample.name, sample.url.startsWith('/media/')], ['Two', true]);
+  assert.equal((await admin.until(({ voices }) => voices?.current === 'two')).voices.current, 'two');
 
   admin.socket.send(JSON.stringify({ type: 'host', action: 'start' }));
   await screen.until(({ view }) => view && view.phase !== 'lobby');

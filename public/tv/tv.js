@@ -48,6 +48,7 @@ const live = connect({
     if (message.type === 'tv') render(message.view);
     if (message.type === 'toast') toast(message.text);
     if (message.type === 'say') say(message);
+    if (message.type === 'sample') sample(message);
   },
 });
 
@@ -63,30 +64,6 @@ $('skip').onclick = () => host('skip');
 $('finish').onclick = () => { if (confirm('End the game now and show the podium?')) host('finish'); };
 $('reset').onclick = () => { if (confirm('Go back to the welcome page? This game stops and all scores return to zero. Players stay registered.')) host('reset'); };
 $('mute').onclick = () => host('mute');
-$('register').onclick = openRegistration;
-$('lobbyRegister').onclick = openRegistration;
-addEventListener('message', ({ origin, data }) => { if (origin === location.origin && data === 'back to the game') closeRegistration(); });
-
-// Registration opens on top of the game, which keeps its sound and its place. It would hide
-// the pictures from the whole table, so a round in progress waits until the way back.
-let pausedForRegistration = false;
-function openRegistration() {
-  if (!$('registration').hidden) return;
-  if (view && !isIdle() && !view.paused) {
-    host('pause');
-    pausedForRegistration = true;
-  }
-  const page = Object.assign(document.createElement('iframe'), { src: '/', title: 'Registration' });
-  page.onload = () => page.contentWindow.focus();
-  $('registration').replaceChildren(page);
-  $('registration').hidden = false;
-}
-function closeRegistration() {
-  $('registration').replaceChildren(); // this also turns the camera off
-  $('registration').hidden = true;
-  if (pausedForRegistration && view.paused) host('resume');
-  pausedForRegistration = false;
-}
 // ---- The host's voice
 
 $('lobbyVoice').onclick = openVoices;
@@ -109,6 +86,14 @@ async function openVoices() {
 function closeVoices() {
   sound.hush();
   $('voices').hidden = true;
+}
+
+// The host chose a voice on their phone.
+function sample({ name, url, spare }) {
+  if (view?.phase !== 'lobby') return;
+  toast(spare ? 'ElevenLabs is not answering: this is the Mac’s own voice' : `${name} will host the game`);
+  if (!$('voices').hidden) openVoices();
+  sound.say(url).catch(() => {});
 }
 
 let talking = null;
@@ -138,7 +123,6 @@ $('curtain').onclick = () => {
 };
 document.addEventListener('keydown', (event) => {
   if (!$('voices').hidden) return event.key === 'Escape' ? closeVoices() : undefined;
-  if (!$('registration').hidden) return;
   if (event.repeat || event.metaKey || event.ctrlKey || event.target.closest('button')) return;
   const key = event.key.toLowerCase();
   if (key === 'f') (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());

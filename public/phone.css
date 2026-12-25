@@ -70,6 +70,8 @@ h2 { font: 800 19px Figtree, sans-serif; }
 .grid button.armed { background: var(--lemon); color: var(--ink-warm); outline: 4px solid #FFFFFF; }
 #notice { min-height: 22px; margin-top: 8px; font-size: 16px; font-weight: 700; }
 
+/* The host needs these buttons at hand, so the interview goes below them. */
+main:has(#admin:not([hidden])) #interview { order: 1; }
 #admin { margin-top: auto; padding: 16px 18px 18px; border-radius: 28px; background: rgb(20 32 30 / .55); }
 #admin .title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
 #progress { color: var(--lemon); font-size: 19px; font-weight: 800; }
@@ -81,6 +83,11 @@ h2 { font: 800 19px Figtree, sans-serif; }
 dialog { width: min(92vw, 440px); max-height: 86dvh; padding: 24px; border: 0; border-radius: 36px; background: var(--cream); color: var(--ink-warm); }
 dialog::backdrop { background: rgb(20 32 30 / .7); }
 dialog h2 { font: 400 32px/1.05 var(--display); }
+dialog p { margin-top: 10px; font-size: 17px; font-weight: 700; line-height: 1.3; }
+#voiceList { margin: 16px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#voiceList button { min-height: 64px; padding: 8px; border-radius: 20px; background: #FFFFFF; color: var(--ink); font-size: 19px; }
+#voiceList small { display: block; font-size: 13px; font-weight: 700; }
+#voiceList button[aria-pressed=true] { background: var(--lemon); color: var(--ink-warm); outline: 3px solid var(--ink-warm); }
 #targets { margin: 18px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 #targets button { min-height: 56px; padding: 8px; border-radius: 20px; background: var(--tangerine); color: var(--ink-warm); overflow-wrap: anywhere; }
 dialog .big { width: 100%; }

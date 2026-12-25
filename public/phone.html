@@ -81,10 +81,18 @@
       <button type="button" id="hostSkip">Skip</button>
       <button type="button" id="hostFinish">End game</button>
       <button type="button" id="hostReset">Reset</button>
+      <button type="button" id="hostVoice">Choose the voice</button>
       <button type="button" id="hostMute">Mute voice</button>
     </div>
   </section>
 </main>
+
+<dialog id="voices" aria-labelledby="voicesTitle">
+  <h2 id="voicesTitle">Who will be your host?</h2>
+  <p>Tap a voice to hear it on the TV. The last one you tap hosts the game.</p>
+  <div id="voiceList"></div>
+  <button type="button" class="big" id="voicesDone">Done</button>
+</dialog>
 
 <dialog id="victims" aria-labelledby="victimsTitle">
   <h2 id="victimsTitle">Who misses the next picture?</h2>

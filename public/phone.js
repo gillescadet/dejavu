@@ -27,6 +27,7 @@ if (token) {
         render(message.view);
         renderAdmin(message.admin, message.muted, message.trouble);
         renderInterview(message.interview);
+        renderVoices(message.voices);
       }
       if (message.type === 'refused') notice(message.reason);
     },
@@ -104,6 +105,21 @@ $('hostFinish').onclick = () => { if (confirm('End the game now and show the pod
 $('hostReset').onclick = () => { if (confirm('Go back to the welcome page? This game stops and all scores return to zero. Players stay registered.')) host('reset'); };
 
 $('hostMute').onclick = () => host('mute');
+
+$('hostVoice').onclick = () => $('voices').showModal();
+$('voicesDone').onclick = () => $('voices').close();
+
+function renderVoices(list) {
+  $('hostVoice').hidden = !list?.voices.length;
+  if (!list) return $('voices').close();
+  $('voiceList').replaceChildren(...list.voices.map(({ id, name, style }) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
+    button.append(Object.assign(document.createElement('small'), { textContent: style }));
+    button.setAttribute('aria-pressed', id === list.current);
+    button.onclick = () => act({ type: 'voice', voice: id });
+    return button;
+  }));
+}
 
 function renderAdmin(isAdmin, muted, trouble) {
   $('trouble').hidden = !trouble;

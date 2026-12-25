@@ -17,8 +17,6 @@ node --test --test-name-pattern="unknown code"     # one test, by name
 
 The host plays with two screens: registration on the MacBook, the TV page on an extended display. Two icons on the Desktop, Déjà Vu Registration and Déjà Vu TV, open them in their own window and start the game if it is not running (`tools/open-page.sh`; its log is `data/game.log`). `tools/install-apps.sh` recreates them. A game started that way does not stop with the window: end it with `pkill -f server/index.js`.
 
-The TV page also works on its own, with a single screen: its Registration button opens `/` in a frame on top of the game, and pauses a round in progress until the way back.
-
 `npm start` runs under `caffeinate`, so the Mac stays awake. Settings are read from `.env` at startup (names and defaults in `server/settings.js`): `ROUNDS`, `ADMIN_NAME`, `VOICE_ID`, durations, models.
 
 `data/` holds guests, scores, selfies, interviews, painted rounds, recorded voice lines, and `game.json` while a game is under way. Do not delete it: real guests may be in there. Tests use their own temporary folder.
@@ -42,7 +40,7 @@ The screens do not run: they load a `support.js` that is not in the repo. `<x-dc
 - **The rules come first.** Round 1 waits until the host has explained them, the three jokers included; Skip cuts it short.
 - **Leaderboard after every round**, and it stays until every connected player has tapped Ready. The host may skip.
 - **Christmas theme** for the design: snow, fairy lights, trees, baubles.
-- **The admin is Gilles** (`ADMIN_NAME`): Start, Continue, Pause, Skip, End game (to the podium), Reset (to the welcome page, scores at zero) and Mute on their phone. The server refuses these from other phones. The TV page on the MacBook has the same buttons as a backup.
+- **The admin is Gilles** (`ADMIN_NAME`): Start, Continue, Pause, Skip, End game (to the podium), Reset (to the welcome page, scores at zero) Mute and the choice of voice on their phone, so that nobody has to touch the Mac during the game. The server refuses these from other phones. The TV page on the MacBook has the same buttons as a backup.
 - **Names are unique.** Guests can retake their photo and keep their code and score. Deleting a guest requires typing their exact name, checked by the page and by the server.
 - **Wrong guesses are free.** Nothing lowers a score.
 - **Up to 20 players**, each with their own phone.
@@ -53,7 +51,7 @@ The screens do not run: they load a `support.js` that is not in the repo. `<x-dc
 - **The two lowest scores get a text hint** on their phones at the start of each round, instead of seeing pictures early. Phones never show the picture.
 - **Jokers and twists are confirmed.** The twists are French for the top two, Jackpot, Hurry up, Warm hearts, Comedy night and Generous Santa. Each twist is shown on the TV and announced by the host voice before its round starts.
 - **Claude and Codex through their existing OAuth logins on this Mac**, not API keys. Call the official command-line tools; never read or copy their stored tokens. If a login proves too slow or limited, tell the host before falling back to an API key.
-- **Host voice from ElevenLabs**, with a Mac voice as backup. The host chooses among ten on the TV page's welcome screen; the choice is kept in `data/voice.json` and wins over `VOICE_ID`. The key is `ELEVENLABS_API_KEY` in `.env`. Player first names are part of the spoken lines, so they reach ElevenLabs.
+- **Host voice from ElevenLabs**, with a Mac voice as backup. The host chooses among ten in the lobby, on their phone or on the TV page, and hears them on the TV; the choice is kept in `data/voice.json` and wins over `VOICE_ID`. The key is `ELEVENLABS_API_KEY` in `.env`. Player first names are part of the spoken lines, so they reach ElevenLabs.
 - **No painting before the party.** Rounds are painted live, as in the brief. The game may wait for the next round to be ready, as long as the TV gives lively feedback meanwhile. Never show a frozen screen or a bare spinner, and never hint at the answer.
 
 ## Architecture
