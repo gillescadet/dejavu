@@ -1,4 +1,7 @@
 const BEAT_MS = 5000;
+const MISSED_BEATS = 3; // on a busy Wi-Fi a phone can be silent for ten seconds and still be there
+const KEYS_KEPT = 50;
+const SCREEN = Symbol('screen');
 
 // Live connections. A player may have several sockets open (a second phone, or a stale one
 // that has not timed out yet); they count as connected while at least one is alive.
@@ -11,30 +14,42 @@ export class Hub {
   #refreshing = false;
   #extras;
   #isMuted;
+  #log;
+  #received = new Map(); // player id, or SCREEN -> keys of the last messages, because phones send again when in doubt
+  #left = new Map(); // player id -> when their last phone went away
 
   // `extras(player)` adds what the game itself does not know: admin rights, the interview.
-  constructor({ players, game, extras, isMuted }) {
+  constructor({ players, game, extras, isMuted, log = () => {}, beatMs = BEAT_MS }) {
+    this.#log = log;
     this.#extras = extras;
     this.#isMuted = isMuted;
     this.#players = players;
     this.#game = game;
-    this.#timer = setInterval(() => this.#beat(), BEAT_MS);
+    this.#timer = setInterval(() => this.#beat(), beatMs);
     this.#timer.unref();
     game.on('change', () => this.refresh());
   }
 
   addScreen(socket, onMessage) {
     this.#screens.add(socket);
-    this.#watch(socket, onMessage, () => this.#screens.delete(socket));
+    this.#watch(socket, SCREEN, onMessage, () => this.#screens.delete(socket));
     send(socket, this.#roster());
     send(socket, this.#tvState());
   }
 
-  addPhone(socket, player, onMessage) {
+  // `slept` is true when the phone was locked, or showed another page, since it was last connected.
+  addPhone(socket, player, onMessage, { slept = false } = {}) {
     const sockets = this.#phones.get(player.id) ?? new Set();
     this.#phones.set(player.id, sockets.add(socket));
-    this.#watch(socket, onMessage, () => {
+    const left = this.#left.get(player.id);
+    this.#left.delete(player.id);
+    this.#log(`${player.name}: phone connected${left !== undefined ? `, ${Math.round((Date.now() - left) / 1000)} s after leaving` : ''}${slept ? ' (it was locked or on another page)' : ''}`);
+    this.#watch(socket, player.id, onMessage, (code) => {
       sockets.delete(socket);
+      if (sockets.size === 0 && this.#phones.get(player.id) === sockets) {
+        this.#left.set(player.id, Date.now());
+        this.#log(`${player.name}: phone gone, ${socket.missed >= MISSED_BEATS ? 'it stopped answering' : `closed (${code})`}`);
+      }
       this.updateRoster();
       this.#game.connectionsChanged();
     });
@@ -48,10 +63,21 @@ export class Hub {
   dropPhone(id, code) {
     const sockets = this.#phones.get(id) ?? [];
     this.#phones.delete(id);
+    this.#received.delete(id);
+    this.#left.delete(id);
     for (const socket of sockets) {
       send(socket, { type: 'unknown' });
       socket.close(code);
     }
+  }
+
+  #isRepeat(id, key) {
+    const keys = this.#received.get(id) ?? new Set();
+    this.#received.set(id, keys);
+    if (keys.has(key)) return true;
+    keys.add(key);
+    if (keys.size > KEYS_KEPT) keys.delete(keys.values().next().value);
+    return false;
   }
 
   isConnected(id) {
@@ -109,19 +135,25 @@ export class Hub {
     for (const sockets of this.#phones.values()) yield* sockets;
   }
 
-  #watch(socket, onMessage, onGone) {
-    socket.alive = true;
-    socket.on('pong', () => { socket.alive = true; });
+  #watch(socket, sender, onMessage, onGone) {
+    socket.missed = 0;
+    socket.on('pong', () => { socket.missed = 0; });
     socket.on('error', () => socket.terminate());
     socket.on('close', onGone);
     socket.on('message', (data) => {
+      socket.missed = 0;
       let message;
       try {
         message = JSON.parse(data);
       } catch {
         return;
       }
-      if (message && typeof message === 'object') onMessage(message);
+      if (!message || typeof message !== 'object') return;
+      if (typeof message.key === 'string') {
+        send(socket, { type: 'got', key: message.key });
+        if (this.#isRepeat(sender, message.key)) return;
+      }
+      onMessage(message);
     });
   }
 
@@ -129,11 +161,11 @@ export class Hub {
   // browsers do not expose pings to the page.
   #beat() {
     for (const socket of [...this.#sockets()]) {
-      if (!socket.alive) {
+      if (socket.missed >= MISSED_BEATS) {
         socket.terminate();
         continue;
       }
-      socket.alive = false;
+      socket.missed += 1;
       socket.ping();
       send(socket, { type: 'beat' });
     }

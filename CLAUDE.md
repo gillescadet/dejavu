@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Déjà Vu, a connected guessing game to be played on 2026-12-25, run from the host's MacBook. The whole game is built and has been rehearsed with bots, with live AI, painting and voice. It has not yet been played with real phones. There is no build step. The git repository is local only; the host asked for a commit at each step of progress.
+Déjà Vu, a connected guessing game to be played on 2026-12-25, run from the host's MacBook. The whole game is built and has been played twice with real phones, at the host's home and at a friend's, where 36 rounds ran on a poor Wi-Fi. There is no build step. The git repository is local only; the host asked for a commit at each step of progress.
 
 Node 26 LTS is unpacked in the home folder and is not on the default PATH, so start with the first line:
 
@@ -75,6 +75,8 @@ The AI jobs run server-side, each with its model as a setting: `writer.js`, `jud
 
 **One picture** (`#show`, `#popOldest`, `#endFrame`, `#conclude` in `game.js`). A single timer runs the game; `tail` and `total` let several steps share one countdown on screen. A picture ends once every verdict is in, after 4 s at most. Verdicts reach the phones only when their balloon pops, and points are given only then or at the reveal, because a changed score would tell too.
 
+**Phones on a bad network** (`shared/live.js`, `hub.js`). Every message carries a key and the server confirms it. Without an answer in 3 s the phone reconnects and sends it again, the server ignores a key it already has, and after 10 s the words go back in the box. A phone counts as gone after 15 to 20 s of silence. `data/game.log` says when each phone left and came back, and whether it was locked or lost the network. A server older than this pairs badly with the pages, so restart it after an update.
+
 **Guesses that must not fly.** A decoy, or a guess by someone who must speak French, waits for the judge before it is shown: it may name the answer without counting as right. A guess the judge could not read is taken off the TV without popping, since popping would say it is wrong. In these cases the player may guess again.
 
 **Host voice.** While a round is played the host is not told the answer, so it cannot leak it. Every miss gives the same `moment`, so near misses stay private.
@@ -94,7 +96,7 @@ The AI jobs run server-side, each with its model as a setting: `writer.js`, `jud
 - **Near misses are private.** "You're warm!" goes to that player's phone only, once their balloon has popped; the TV event must look the same as any wrong guess. The same goes for decoy guesses.
 - **Judging is asynchronous.** Rank guesses and set their value by when the server received them, not by when the judge replied. Otherwise a slow reply changes who wins or what the win is worth.
 - **Identity lives in the QR link.** The Mac's address can change, and browser storage is tied to the address, so a phone must be able to recover its player from the link alone. A phone tries the known address first, then the Mac's `.local` name; that name can hang, so it must never come first.
-- **Phones use plain HTTP on a LAN address**, which is not a secure context: no camera, no Wake Lock, no `crypto.randomUUID`. Expect phones to sleep and reconnect mid-round.
+- **Phones use plain HTTP on a LAN address**, which is not a secure context: no camera, no Wake Lock, no `crypto.randomUUID`. A tiny silent video keeps their screen on instead (`shared/awake.js`). It must be neither muted nor looped, or Safari lets the screen lock. Still expect phones to sleep and reconnect mid-round.
 - **Selfies stay on the MacBook** and never go to a model. People are painted through their world, never as a likeness; a real photo appears only at the reveal.
 
 ## Visual system

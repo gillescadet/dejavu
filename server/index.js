@@ -84,6 +84,7 @@ export async function startServer({
     players, game,
     extras: (player) => ({ admin: isAdmin(player), muted: host.muted, trouble: isAdmin(player) ? supply.trouble : null, guests: isAdmin(player) && game.phase === 'lobby' ? guestAnswers() : null, voices: isAdmin(player) && game.phase === 'lobby' ? speak.list?.() : null, spare: name && `${name}:${listeningOn}`, interview: interviewer.view(player) }),
     isMuted: () => host.muted,
+    log: (line) => console.log(`${new Date().toLocaleTimeString('en-GB')} ${line}`),
   });
   game.on('moment', ({ type, by, target }) => {
     if (type === 'sabotage') hub.toScreens({ type: 'toast', text: `${by} sabotages ${target}!` });
@@ -208,7 +209,7 @@ export async function startServer({
     sockets.handleUpgrade(req, socket, head, (ws) => {
       if (!token) return hub.addScreen(ws, onScreenMessage);
       const player = players.byToken(token);
-      if (player) return hub.addPhone(ws, player, (message) => onPhoneMessage(ws, player.id, message));
+      if (player) return hub.addPhone(ws, player, (message) => onPhoneMessage(ws, player.id, message), { slept: url.searchParams.has('slept') });
       send(ws, { type: 'unknown' });
       ws.close(UNKNOWN_PLAYER);
     });

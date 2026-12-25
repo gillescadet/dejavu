@@ -1,3 +1,4 @@
+import { stayAwake } from '/shared/awake.js';
 import { landscape, lights } from '/shared/christmas.js';
 import { connect } from '/shared/live.js';
 
@@ -14,13 +15,30 @@ let endsAt = 0;
 let live = null;
 let shown = ''; // what the panel says, to animate only real changes
 let noticeTimer;
+let offlineTimer = null;
 
 $('decor').innerHTML = lights(480, 3, { drop: 16, perSwag: 5 }) + landscape({ back: '#0F574F', snow: '#125F57', width: 480, height: 130, trees: [[60, 100, 0.6, '#145B53'], [420, 96, 0.75, '#145B53']] });
 
 if (token) {
+  stayAwake();
   live = connect({
     token,
-    onStatus: (online) => { $('offline').hidden = online; },
+    // Most drops last a moment, and the player has nothing to do about them.
+    onStatus(online) {
+      if (!online) {
+        offlineTimer ??= setTimeout(() => { $('offline').hidden = false; }, 2000);
+        return;
+      }
+      clearTimeout(offlineTimer);
+      offlineTimer = null;
+      $('offline').hidden = true;
+    },
+    // The words go back in the box, unless the player has typed something else meanwhile.
+    onLost({ type, action, text }) {
+      notice('That did not reach the game. Check your Wi-Fi, then try again.');
+      const box = type === 'guess' ? $('guess') : action === 'answer' ? $('answer') : null;
+      if (box && !box.value) box.value = text;
+    },
     onMessage(message) {
       if (message.type === 'unknown') return show('Who are you?', 'This code is not in the game. Register on the MacBook to get a new one.', 'red');
       if (message.type === 'phone') {
@@ -39,9 +57,7 @@ if (token) {
 
 // ---- Actions
 
-function act(message) {
-  if (!live.send(message)) notice('Not connected. One moment…');
-}
+const act = (message) => live.send(message);
 
 $('guessForm').onsubmit = (event) => {
   event.preventDefault();

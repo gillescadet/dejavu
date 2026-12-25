@@ -10,11 +10,13 @@ running() { curl -fs -o /dev/null --max-time 2 "$base/tv"; }
 if ! running; then
   mkdir -p data
   nohup node server/index.js >> data/game.log 2>&1 < /dev/null &
-  nohup caffeinate -dims -t 43200 -w $! > /dev/null 2>&1 < /dev/null & # awake for 12 hours at most
   for i in {1..40}; do running && break; sleep 0.25; done
 fi
 if ! running; then
   osascript -e 'display alert "Déjà Vu did not start" message "The reason is at the end of data/game.log in the game folder."'
   exit 1
 fi
+# Keeps the Mac awake for 12 hours at most, counted again each time a page is opened.
+game=$(lsof -tiTCP:${PORT:-3000} -sTCP:LISTEN | head -1)
+[[ -n "$game" ]] && nohup caffeinate -dims -t 43200 -w "$game" > /dev/null 2>&1 < /dev/null &
 [[ -n "$NO_WINDOW" ]] || open -na "Google Chrome" --args --app="$base$1"
