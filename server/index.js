@@ -80,7 +80,7 @@ export async function startServer({
   const isAdmin = (player) => Boolean(settings.admin) && sameName(player.name, settings.admin);
   const hub = new Hub({
     players, game,
-    extras: (player) => ({ admin: isAdmin(player), muted: host.muted, spare: name && `${name}:${listeningOn}`, interview: interviewer.view(player) }),
+    extras: (player) => ({ admin: isAdmin(player), muted: host.muted, trouble: isAdmin(player) ? supply.trouble : null, spare: name && `${name}:${listeningOn}`, interview: interviewer.view(player) }),
     isMuted: () => host.muted,
   });
   game.on('moment', ({ type, by, target }) => {

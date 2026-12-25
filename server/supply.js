@@ -14,6 +14,8 @@ export class Supply {
   #patience;
   #used = new Set(); // answers handed out since the server started
   #twists = [];
+  // Set while the AI does not deliver: { left: saved rounds nobody has seen, stuck: no saved round at all }.
+  trouble = null;
 
   constructor({ write, paint, archive, media, patienceMs = PATIENCE_MS }) {
     this.#write = write;
@@ -34,8 +36,10 @@ export class Supply {
     const rescue = (reason) => {
       if (round.replaced || playable()) return;
       console.error(`Round ${number}: ${reason}. Using a saved round.`);
-      if (this.#replace(round)) onProgress();
-      else console.error('There is no saved round. Skip or restart the game.');
+      const stuck = !this.#replace(round);
+      if (stuck) console.error('There is no saved round. End the game or wait.');
+      this.trouble = { left: this.#unseen().length, stuck };
+      onProgress();
     };
     const timer = setTimeout(() => rescue(`not ready after ${this.#patience / 1000} s`), this.#patience);
     timer.unref();
@@ -82,13 +86,14 @@ export class Supply {
       if (round.replaced) return true;
       console.log(`Round ${number}, picture ${index + 1}: ${((Date.now() - begun) / 1000).toFixed(0)} s`);
       round.pictures[index] = this.#media.publish(files[index]);
+      if (round.pictures[0] && round.pictures[1]) this.trouble = null;
       report();
       return true;
     }));
     console.log(`Round ${number}: ${painted.filter(Boolean).length} of ${PICTURES} pictures painted after ${elapsed()}`);
 
     if (painted.every(Boolean)) {
-      this.#archive.complete(folder, { ...rest, twist: null, prompts, guest: Boolean(subject) });
+      this.#archive.complete(folder, { ...rest, twist: null, prompts, guest: Boolean(subject), seen: new Date().toISOString() });
       return;
     }
     if (painted.filter(Boolean).length < 3) throw new Error('too many pictures failed');
@@ -97,13 +102,18 @@ export class Supply {
     report();
   }
 
-  // Prefers a round this table has not seen; repeats only when the archive runs out.
+  #unseen() {
+    return this.#archive.all().filter(({ answer, seen }) => !seen && !this.#used.has(answer));
+  }
+
+  // Prefers a round this table has not seen. When none is left, repeats the one seen longest ago.
   #replace(round) {
-    const saved = this.#archive.all();
-    if (!saved.length) return false;
-    const fresh = saved.filter(({ answer }) => !this.#used.has(answer));
-    const pool = fresh.length ? fresh : saved;
-    const { files, prompts, guest, twist, ...text } = pool[Math.floor(Math.random() * pool.length)];
+    const unseen = this.#unseen();
+    const oldest = () => this.#archive.all().sort((a, b) => (a.seen ?? '').localeCompare(b.seen ?? ''))[0];
+    const choice = unseen.length ? unseen[Math.floor(Math.random() * unseen.length)] : oldest();
+    if (!choice) return false;
+    const { folder, files, prompts, guest, twist, seen, ...text } = choice;
+    this.#archive.markSeen(folder);
     this.#used.add(text.answer);
     Object.assign(round, text, { replaced: true, subjectId: null, twist: round.twist, pictures: files.map((file) => this.#media.publish(file)) });
     return true;

@@ -55,6 +55,35 @@ test('one failed painting is tried again, and one that fails twice is covered by
   assert.equal(archive.all().length, 0, 'an incomplete round is not saved');
 });
 
+test('unseen saved rounds come first, then those seen longest ago, also after a restart', async (t) => {
+  let down = true;
+  const write = async () => { if (down) throw new Error('down'); return written('A snail'); };
+  const { supply, save, archive } = supplyWith(t, { write, paint: paintFile });
+  for (const answer of ['A piano', 'A giraffe', 'A waffle']) save(answer);
+  const next = async (from) => { const round = from.prepare(2, context, () => {}); await until(() => round.pictures.every(Boolean)); await tick(); return round.answer; };
+
+  const first = await next(supply);
+  assert.deepEqual(supply.trouble, { left: 2, stuck: false });
+  const restarted = new Supply({ write, paint: paintFile, archive, media: new Media() });
+  const rest = [await next(restarted), await next(restarted)];
+  assert.equal(new Set([first, ...rest]).size, 3, 'nothing repeats while something is unseen');
+  assert.deepEqual(restarted.trouble, { left: 0, stuck: false });
+  assert.equal(await next(restarted), first);
+  assert.equal(await next(restarted), rest[0]);
+
+  down = false;
+  assert.equal(await next(restarted), 'A snail');
+  assert.equal(restarted.trouble, null, 'the warning goes away once the AI delivers again');
+});
+
+test('with no saved round at all, the host is told', async (t) => {
+  const { supply } = supplyWith(t, { write: async () => { throw new Error('down'); }, paint: paintFile });
+  let calls = 0;
+  supply.prepare(1, context, () => { calls += 1; });
+  await until(() => calls);
+  assert.deepEqual(supply.trouble, { left: 0, stuck: true });
+});
+
 test('a saved round steps in when the AI fails or is too slow, and a guest round is never saved for reuse', async (t) => {
   const broken = supplyWith(t, { write: async () => { throw new Error('down'); }, paint: paintFile });
   broken.save('A piano');

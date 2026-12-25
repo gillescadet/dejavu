@@ -25,7 +25,7 @@ if (token) {
       if (message.type === 'unknown') return show('Who are you?', 'This code is not in the game. Register on the MacBook to get a new one.', 'red');
       if (message.type === 'phone') {
         render(message.view);
-        renderAdmin(message.admin, message.muted);
+        renderAdmin(message.admin, message.muted, message.trouble);
         renderInterview(message.interview);
       }
       if (message.type === 'refused') notice(message.reason);
@@ -104,7 +104,13 @@ $('hostFinish').onclick = () => { if (confirm('End the game now and show the pod
 
 $('hostMute').onclick = () => host('mute');
 
-function renderAdmin(isAdmin, muted) {
+function renderAdmin(isAdmin, muted, trouble) {
+  $('trouble').hidden = !trouble;
+  if (trouble) {
+    $('trouble').textContent = trouble.stuck
+      ? 'The AI is not delivering, and there is no saved round. Wait a little, or end the game.'
+      : `The AI is not delivering, so saved rounds are filling in. ${trouble.left ? `Unseen rounds left: ${trouble.left}.` : 'The next ones will be repeats. A good moment to end the game?'}`;
+  }
   $('hostMute').textContent = muted ? 'Unmute voice' : 'Mute voice';
   const idle = ['lobby', 'podium'].includes(view.phase);
   $('admin').hidden = !isAdmin;

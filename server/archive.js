@@ -24,6 +24,12 @@ export class Archive {
     writeFileSync(path.join(folder, 'round.json'), JSON.stringify(text, null, 2));
   }
 
+  // Remembers that the table has had this round, also after a restart.
+  markSeen(folder) {
+    const file = path.join(folder, 'round.json');
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), seen: new Date().toISOString() }, null, 2));
+  }
+
   // Complete rounds about things, places and famous people. Guests are never reused.
   all() {
     return readdirSync(this.#dir)
@@ -31,6 +37,7 @@ export class Archive {
       .filter((folder) => existsSync(path.join(folder, 'round.json')))
       .map((folder) => ({
         ...JSON.parse(readFileSync(path.join(folder, 'round.json'), 'utf8')),
+        folder,
         files: Array.from({ length: PICTURES }, (_, index) => path.join(folder, `${index + 1}.jpg`)),
       }))
       .filter(({ guest, files }) => !guest && files.every(existsSync));
