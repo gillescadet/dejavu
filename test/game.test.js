@@ -542,7 +542,10 @@ test('a reset at any moment leads back to a clean lobby, and nothing left over r
   assert.equal(game.phoneView('Léa').phase, 'lobby');
 
   game.start();
+  game.forget('Zoé');
   game.finish(); // before the first picture
+  game.join('Zoé');
+  assert.deepEqual([game.phase, game.phoneView('Tom').played, game.phoneView('Zoé').played], ['podium', true, false], 'whoever joins after the end has not won');
   game.reset(); // from the podium
   assert.equal(game.phase, 'lobby');
   await toRound();

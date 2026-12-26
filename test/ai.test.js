@@ -179,6 +179,33 @@ test('the host never knows the answer while a round is played, and a muted host 
   assert.deepEqual([spoken, shown[0].file], [0, null]);
 });
 
+test('new questions for everyone erase the answers, and nobody gets a question twice', async () => {
+  const guests = [{ id: 'a', name: 'Léa' }, { id: 'b', name: 'Tom' }, { id: 'c', name: 'Zoé' }];
+  let reply = async () => 'OK';
+  const interviewer = new Interviewer({ ask: () => reply(), model: 'test', save() {}, changed() {}, everyone: () => guests });
+  const [lea, tom] = guests;
+  const seen = [];
+  for (let game = 0; game < 9; game += 1) {
+    interviewer.start(lea);
+    for (let i = 0; i < MAX_QUESTIONS; i += 1) { seen.push(interviewer.view(lea).question); await interviewer.answer(lea, 'a goat'); }
+    interviewer.restart();
+    assert.equal(interviewer.view(lea).step, 'invite');
+  }
+  assert.equal(new Set(seen.slice(0, 24)).size, 24, 'all 24 before any comes back');
+  assert.ok(seen.every(Boolean));
+
+  // A reply of the AI about an answer that has just been erased changes nothing.
+  let finish;
+  reply = () => new Promise((resolve) => { finish = resolve; });
+  interviewer.start(tom);
+  const answering = interviewer.answer(tom, 'food');
+  interviewer.restart();
+  interviewer.start(tom);
+  finish('Which food?');
+  await answering;
+  assert.deepEqual([tom.stories.turns.length, interviewer.view(tom).number, Boolean(interviewer.view(tom).question)], [0, 1, true]);
+});
+
 test('the jury may find nothing funny, and its numbers are checked', async () => {
   const guesses = [{ id: 11, text: 'a sofa' }, { id: 12, text: 'Mars' }];
   const juryWith = (reply) => createJury({ model: 'test', ask: async () => reply })({ answer: 'A snail', category: 'animal', guesses });

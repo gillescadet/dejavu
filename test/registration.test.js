@@ -64,6 +64,7 @@ function listen(query = '') {
   socket.on('error', () => {});
   return {
     socket,
+    last: (check) => messages.findLast(check),
     async until(check) {
       for (let i = 0; i < 100; i += 1) {
         const found = messages.find(check);
@@ -226,6 +227,18 @@ test('only the admin can run the game from a phone, and players in a game cannot
   const sample = await screen.until(({ type }) => type === 'sample');
   assert.deepEqual([sample.name, sample.url.startsWith('/media/')], ['Two', true]);
   assert.equal((await admin.until(({ voices }) => voices?.current === 'two')).voices.current, 'two');
+
+  guest.socket.send(JSON.stringify({ type: 'interview', action: 'start' }));
+  guest.socket.send(JSON.stringify({ type: 'interview', action: 'answer', text: 'a goat' }));
+  await admin.until(({ guests }) => guests?.some(({ answers }) => answers === 1));
+  guest.socket.send(JSON.stringify({ type: 'host', action: 'questions' }));
+  guest.socket.send(JSON.stringify({ type: 'guess', text: 'too early' }));
+  await guest.until(({ type }) => type === 'refused');
+  const step = () => guest.last(({ interview }) => interview).interview.step;
+  assert.equal(step(), 'asking', 'a guest cannot erase the answers');
+  admin.socket.send(JSON.stringify({ type: 'host', action: 'questions' }));
+  for (let i = 0; i < 100 && step() !== 'invite'; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(step(), 'invite');
 
   admin.socket.send(JSON.stringify({ type: 'host', action: 'start' }));
   await screen.until(({ view }) => view && view.phase !== 'lobby');

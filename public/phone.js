@@ -51,7 +51,7 @@ if (token) {
       if (message.type === 'unknown') return show('Who are you?', 'This code is not in the game. Register on the MacBook to get a new one.', 'red');
       if (message.type === 'phone') {
         render(message.view);
-        renderAdmin(message.admin, message.muted, message.trouble);
+        renderAdmin(message.admin, message.muted, message.trouble, message.guests);
         renderInterview(message.interview);
         renderVoices(message.voices);
         renderAnswers(message.guests);
@@ -156,6 +156,7 @@ $('hostSkip').onclick = () => host('skip');
 $('hostFinish').onclick = () => { if (confirm('End the game now and show the podium?')) host('finish'); };
 $('hostReset').onclick = () => { if (confirm('Go back to the welcome page? This game stops and all scores return to zero. Players stay registered.')) host('reset'); };
 
+$('hostQuestions').onclick = () => { if (confirm('Give everyone new questions? The answers they have given are erased.')) host('questions'); };
 $('hostMute').onclick = () => host('mute');
 
 $('hostVoice').onclick = () => $('voices').showModal();
@@ -182,7 +183,7 @@ function renderVoices(list) {
   }));
 }
 
-function renderAdmin(isAdmin, muted, trouble) {
+function renderAdmin(isAdmin, muted, trouble, guests) {
   $('trouble').hidden = !trouble;
   if (trouble) {
     $('trouble').textContent = trouble.stuck
@@ -201,6 +202,7 @@ function renderAdmin(isAdmin, muted, trouble) {
   $('hostStart').textContent = view.resumeAt ? 'Start again' : view.phase === 'podium' ? 'Play again' : 'Start the game';
   for (const id of ['hostPause', 'hostSkip', 'hostFinish']) $(id).hidden = idle;
   $('hostReset').hidden = view.phase === 'lobby';
+  $('hostQuestions').hidden = view.phase !== 'lobby' || !guests?.some(({ answers }) => answers);
   $('hostPause').textContent = view.paused ? 'Resume' : 'Pause';
 }
 
@@ -297,6 +299,7 @@ function messageFor({ phase, player, rank, playing, paused, twist, subject, resu
     const ahead = left === 1 ? 'Only the last round to go!' : `${left} rounds to go.`;
     return [place, `Out of ${playing}. ${ahead}\n${rest.ready ? 'Waiting for the others…' : Object.values(rest.jokers).includes('available') ? 'Want to play a joker? Do it first, then tap Ready.' : 'Tap when you are ready for the next round.'}`, rest.ready ? 'ice' : ''];
   }
+  if (rest.played === false) return [`You’re in, ${player.name}!`, 'A game has just ended. Keep this page open: the next one starts soon.', 'gold'];
   if (rank === 1) return ['You win!', `${plural(player.score, 'point')}. Take a bow, champion!`, 'pink'];
   return [`You finish ${ordinal(rank)}`, `${plural(player.score, 'point')}. ${rank <= 3 ? 'You are on the podium!' : 'Merry Christmas!'}`, 'gold'];
 }

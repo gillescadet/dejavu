@@ -432,6 +432,7 @@ export class Game extends EventEmitter {
       player: { id, name: player.name, score: player.score, avatar: player.avatar },
       rank: standings.filter(({ score }) => score > player.score).length + 1, // equal scores share a rank
       playing: standings.length,
+      played: this.phase !== 'podium' || this.#leaderboard.some((one) => one.id === id), // or joined after the end
       jokers: Object.fromEntries(JOKERS.filter((joker) => this.#unlocked.has(joker)).map((joker) => [joker, this.#jokersOf(id)[joker]])),
     };
     const { round } = this;

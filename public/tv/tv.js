@@ -67,6 +67,7 @@ $('continue').onclick = () => host('continue');
 $('pause').onclick = () => host(view.paused ? 'resume' : 'pause');
 $('skip').onclick = () => host('skip');
 $('finish').onclick = () => { if (confirm('End the game now and show the podium?')) host('finish'); };
+$('questions').onclick = () => { if (confirm('Give everyone new questions? The answers they have given are erased.')) host('questions'); };
 $('reset').onclick = () => { if (confirm('Go back to the welcome page? This game stops and all scores return to zero. Players stay registered.')) host('reset'); };
 $('mute').onclick = () => host('mute');
 // ---- The host's voice
@@ -156,6 +157,7 @@ function render(next) {
   $('start').textContent = next.resumeAt ? 'Start again' : next.phase === 'podium' ? 'Play again' : 'Start the game';
   for (const id of ['pause', 'skip', 'finish']) $(id).hidden = isIdle();
   $('reset').hidden = next.phase === 'lobby';
+  $('questions').hidden = next.phase !== 'lobby';
   $('pause').textContent = next.paused ? 'Resume' : 'Pause';
   $('mute').textContent = next.muted ? 'Unmute voice' : 'Mute voice';
   if (next.muted) sound.hush();

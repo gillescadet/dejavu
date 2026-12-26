@@ -128,6 +128,7 @@ export async function startServer({
   function onScreenMessage({ type, action }) {
     if (type !== 'host') return;
     if (GAME_ACTIONS.has(action)) game[action]();
+    if (action === 'questions' && game.phase === 'lobby') interviewer.restart();
     if (action === 'mute') {
       host.muted = !host.muted;
       hub.refresh();
