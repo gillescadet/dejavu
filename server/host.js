@@ -138,7 +138,7 @@ export class Host {
 
   async #gift({ joker, names }) {
     const scene = (this.#sequence += 1);
-    const lucky = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+    const lucky = names.length > 5 ? 'Everyone but the top three' : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
     await this.#say(JOKERS[joker] ?? `Santa has looked at the scores, and he has a soft heart. ${lucky}, your jokers are back! Use them well.`, HIGH, { scene });
   }
 

@@ -44,7 +44,7 @@ They arrive one at a time during the game. You play one between two rounds, and 
 - **Whisper**: secret clues on your phone, for half the points.
 - **Sabotage**: play a trick on a rival. A mouse eats every other letter they type, a mirror turns their words around, a raccoon takes half of what they win, they may only speak Spanish, or only use emojis... Tricks add up, in the order they were played. Or raise a shield, and the next trick goes back to whoever sent it.
 
-The players at the bottom of the leaderboard get their jokers back later. Some rounds also have a twist, such as *Comedy night* or *En français !*
+Every other round, everyone but the top three gets their jokers back. Some rounds also have a twist, such as *Comedy night* or *En français !*
 
 ![The podium, with confetti](docs/images/podium.jpg)
 

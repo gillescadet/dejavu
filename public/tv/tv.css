@@ -56,6 +56,8 @@ body { background: #14201E; overflow: hidden; }
 #giftText { position: relative; margin-top: 12px; font-size: 36px; font-weight: 800; }
 #giftTricks { position: relative; margin-top: 12px; font-size: 44px; letter-spacing: 6px; }
 #giftFaces { position: relative; --size: 150px; display: flex; justify-content: center; gap: 30px; margin-top: 34px; }
+#giftFaces:has(.guest:nth-child(7)) { --size: 98px; flex-wrap: wrap; gap: 14px 22px; margin: 22px 60px 0; }
+#giftFaces:has(.guest:nth-child(7)) ~ h1 { margin-top: 22px; }
 #giftFaces:empty, #giftTricks:empty { display: none; }
 #giftFaces:not(:empty) ~ h1 { margin-top: 40px; font-size: 96px; }
 

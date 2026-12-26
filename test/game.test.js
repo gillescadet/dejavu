@@ -412,6 +412,22 @@ test('before a vote only Double is of any use, and the others are kept', async (
   assert.equal(game.phoneView('Léa').nextIsVote, true);
 });
 
+test('every other round everyone but the top three gets the used jokers back, but never before a vote', async () => {
+  const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+  const { game, players, toRound, toBoard, nextRound } = table(names, { overrides: { rounds: 12 }, rounds: { 7: { subjectId: 'A' } } });
+  const gifts = [];
+  game.on('moment', ({ type, names: lucky }) => { if (type === 'gift') gifts.push([game.number + 1, lucky.join('')]); });
+  await toRound();
+  for (const [index, player] of players.all().entries()) player.score = 100 - index * 10;
+  for (let round = 1; round <= 9; round += 1) {
+    await toBoard();
+    for (const id of names) game.double(id);
+    await nextRound();
+    for (let i = 0; i < 9 && game.phase !== 'playing'; i += 1) { game.skip(); await flush(); }
+  }
+  assert.deepEqual(gifts, [[5, 'DEFG'], [8, 'DEFG'], [10, 'DEFG']]);
+});
+
 test('jokers arrive one at a time, and the lowest scores get theirs back later', async () => {
   const names = ['A', 'B', 'C', 'D', 'E'];
   const { game, players, toRound, toBoard, nextRound } = table(names, { overrides: { rounds: 12, jokerRounds: { double: 2, whisper: 3, sabotage: 4 } }, rounds: { 3: { subjectId: 'A' } } });

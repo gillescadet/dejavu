@@ -304,7 +304,7 @@ function messageFor({ phase, player, rank, playing, paused, twist, subject, resu
 function giftMessage({ joker, mine, names }) {
   if (joker) return [`New joker: ${JOKERS[joker][0]}!`, `${JOKERS[joker][1]}\nYou can play it on the leaderboard, before you tap Ready.`, 'gold'];
   if (mine) return ['Your jokers are back!', 'Santa has a soft heart. Play one on the leaderboard, before you tap Ready.', 'pink'];
-  return ['Santa has a soft heart', `${names.join(', ')}: ${names.length > 1 ? 'their' : 'all the'} jokers are back. Watch out!`, 'ice'];
+  return ['Santa has a soft heart', `${names.length > 5 ? 'Everyone but the top three' : names.join(', ')}: ${names.length > 1 ? 'their' : 'all the'} jokers are back. Watch out!`, 'ice'];
 }
 
 function voteMessage({ subject, vote }) {

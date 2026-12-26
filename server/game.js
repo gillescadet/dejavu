@@ -22,8 +22,9 @@ const FOOLED = 10; // what the guest earns for each person who picked someone el
 const MOST_FOOLED = 100;
 const QUOTE_FROM = 0.4; // the painting comes first, the guest's own words after this share of the vote
 const JOKERS = ['double', 'whisper', 'sabotage']; // in the order they arrive
-const REFILL_FROM = 6; // the first round before which the lowest scores may get their jokers back
-const REFILL_EVERY = 4;
+const REFILL_FROM = 5; // the first round before which the lowest scores may get their jokers back
+const REFILL_EVERY = 2;
+const TOO_GOOD = 3; // everyone gets them back but the first three
 const HAND = 4; // how many tricks a Sabotage lets its owner choose from
 const MOST_PRANKS = 3; // on the same victim, in one round
 const SPOKEN = 6; // how many jokers the voice tells before a round; the TV plays them all
@@ -541,15 +542,15 @@ export class Game extends EventEmitter {
   }
 
   // What Santa brings before the leaderboard: a new joker for everyone, explained as it arrives,
-  // or from time to time their old ones back for the lowest scores.
+  // or every other round their old ones back, for everyone but the first three.
   #nextGift() {
     const next = this.number + 1;
     const joker = JOKERS.find((one) => !this.#unlocked.has(one));
     // Whisper and Sabotage arrive before a round in which they can be played.
     if (joker && next >= this.#settings.jokerRounds[joker] && (joker === 'double' || !this.#queue[0].subjectId)) return { joker, players: [] };
-    if (next < this.#refillAt) return null;
+    if (next < this.#refillAt || this.#queue[0].subjectId) return null; // given when they can all be played at once
     const standings = this.#standings();
-    const lowest = standings.slice(-Math.max(2, Math.ceil(standings.length / 4)));
+    const lowest = standings.slice(-Math.max(1, standings.length - TOO_GOOD));
     const players = lowest.filter(({ id, score }) => score < standings[0].score && JOKERS.some((one) => this.#jokersOf(id)[one] === 'used'));
     return players.length ? { joker: null, players: players.map((player) => this.#card(player)) } : null;
   }
