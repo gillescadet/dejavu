@@ -12,7 +12,6 @@ export const SABOTAGES = {
   arrow: { icon: '🏹', title: 'One arrow', text: 'One guess for the whole round', tip: 'You have one guess for the whole round. Wait for the right moment!' },
   thief: { icon: '🦝', title: 'Raccoon', text: 'Half of the points won go to the thief', tip: 'A raccoon takes half of what you win in this round.' },
   bat: { icon: '🦇', title: 'Bat', text: 'Their phone turns upside down', tip: 'Your phone lives upside down now. Like a bat.' },
-  opera: { icon: '🎤', title: 'Opera', text: 'Every answer must be sung out loud', tip: 'Sing every answer out loud. The table is listening!' },
 };
 
 // Played on oneself: what comes after it goes back to whoever sent it.

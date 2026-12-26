@@ -376,7 +376,7 @@ test('a bomb makes wrong answers cost what a right one would win, and a thief ta
   const backwards = () => { let turn = 0; return () => 1 - (turn += 1) / 1000; };
   const bomb = await mischief(['Léa', 'Tom'], [], { random: backwards() });
   const offered = bomb.game.phoneView('Léa').hand;
-  assert.deepEqual(offered, ['opera', 'bat', 'thief', 'arrow']);
+  assert.deepEqual(offered, ['bat', 'thief', 'arrow', 'bomb']);
 
   const { game, players, score, play } = await mischief(['Léa', 'Tom', 'Zoé'], [['Léa', 'thief', 'Tom']], { random: backwards() });
   await play();
@@ -388,8 +388,8 @@ test('a bomb makes wrong answers cost what a right one would win, and a thief ta
 
   // The bomb is the seventh trick: draw it first in every hand.
   let calls = 0;
-  const blast = await mischief(['Léa', 'Tom'], [], { random: () => ((calls += 1) % 11 === 7 ? 0 : 0.99) });
-  calls = 0; // hands are drawn when they are first looked at, eleven tricks each
+  const blast = await mischief(['Léa', 'Tom'], [], { random: () => ((calls += 1) % 10 === 7 ? 0 : 0.99) });
+  calls = 0; // hands are drawn when they are first looked at, ten tricks each
   const [by, victim] = ['Léa', 'Tom'];
   assert.equal(blast.game.phoneView(by).hand[0], 'bomb');
   assert.equal(blast.game.sabotage(by, victim, 'bomb'), null);

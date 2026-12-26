@@ -45,7 +45,6 @@ const TRICKS = {
   arrow: (victim, by) => `${victim}, one single guess for the whole round. ${by} has taken the rest!`,
   thief: (victim, by) => `${victim}, half of what you win goes to ${by}. Hold on to your purse!`,
   bat: (victim, by) => `${victim}, your phone is now upside down. Greetings from ${by}!`,
-  opera: (victim, by) => `${victim}, you must sing every answer out loud. ${by} wants opera!`,
 };
 const ORDINALS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 // One is drawn for each improvised line, so that the host never settles into a pattern.

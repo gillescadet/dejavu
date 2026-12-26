@@ -935,14 +935,6 @@ const TRICKS = {
     sound.inflate();
     await animate(portrait, [{ transform: 'none' }, { transform: 'rotate(540deg)' }], { duration: 900 });
   },
-  async opera({ element, name, x, y }) {
-    name.textContent = 'La la laaaa!';
-    for (let i = 0; i < 4; i += 1) {
-      sound.found(i);
-      scatter(['🎵', '🎶'], x + 90, y + 40, 4);
-      await animate(element, [{ transform: 'none' }, { transform: 'scale(1.12) translateY(-16px)' }, { transform: 'none' }], { duration: 380, fill: 'none' });
-    }
-  },
 };
 
 async function playTrick({ trick, by, aim, bounced, icon, title, text }, over) {
