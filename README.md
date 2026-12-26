@@ -90,7 +90,7 @@ All of these are optional, in `.env`. The full list is in [`server/settings.js`]
 
 | Setting | Default | |
 |---|---|---|
-| `ROUNDS` | two per player, at least 6 | Number of rounds |
+| `ROUNDS` | three per player, at least 6 | Number of rounds |
 | `PICTURE_SECONDS` | 15 | Time for each picture |
 | `REVEAL_SECONDS` | 13 | Time for the answer and the prizes |
 | `TWIST_EVERY` | 2 | A twist every so many rounds, 0 for none |

@@ -535,20 +535,20 @@ test('a reset at any moment leads back to a clean lobby, and nothing left over r
   assert.deepEqual([game.phase, game.paused], ['lobby', false]);
 });
 
-test('a game has two rounds per player, at least six, and keeps that number after a restart', async () => {
+test('a game has three rounds per player, at least six, and keeps that number after a restart', async () => {
   const names = ['A', 'B', 'C', 'D', 'E'];
   const big = table(names, { overrides: { rounds: 0 } });
-  assert.equal(big.game.tvView().total, 10, 'the lobby says how many are planned');
+  assert.equal(big.game.tvView().total, 15, 'the lobby says how many are planned');
   let saved;
   big.game.on('progress', (progress) => { saved = progress; });
   await big.toRound();
   big.game.join('late');
-  assert.equal(big.game.tvView().total, 10, 'it does not change during a game');
+  assert.equal(big.game.tvView().total, 15, 'it does not change during a game');
   for (let i = 0; i < 4; i += 1) await pass(pictureMs);
-  assert.equal(saved.total, 10);
+  assert.equal(saved.total, 15);
   const again = table(['A', 'B'], { overrides: { rounds: 0 }, saved });
   again.game.continue();
-  assert.equal(again.game.tvView().total, 10);
+  assert.equal(again.game.tvView().total, 15);
 
   const small = table(['A', 'B'], { overrides: { rounds: 0 } });
   small.game.start();
