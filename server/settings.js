@@ -7,6 +7,10 @@ export function loadSettings(env = process.env) {
     pictureMs: number('PICTURE_SECONDS', 15) * 1000,
     introMs: number('INTRO_SECONDS', 4) * 1000,
     twistMs: number('TWIST_SECONDS', 9) * 1000,
+    voteMs: number('VOTE_SECONDS', 20) * 1000, // "Who said that?"
+    giftMs: number('GIFT_SECONDS', 11) * 1000, // a new joker is explained, or jokers come back
+    actMs: number('ACT_SECONDS', 6) * 1000, // for each joker shown before a round
+    jokerRounds: { double: 2, whisper: 3, sabotage: 4 }, // the round before which each joker arrives
     revealMs: number('REVEAL_SECONDS', 13) * 1000,
     leaderboardMs: number('LEADERBOARD_SECONDS', 5) * 1000, // at least; then it waits for every player to be ready
     lastLeaderboardMs: number('LAST_LEADERBOARD_SECONDS', 9) * 1000, // before the podium, which waits for nobody

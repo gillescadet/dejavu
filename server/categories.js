@@ -1,9 +1,33 @@
 // What a round is about, told to everyone before its first picture: the TV shows `title` with its icon,
-// the host says it, and the phones ask `question`. `themes` only help the writer to vary.
-const category = (what, icon, question, themes) => ({ what, title: `It’s ${what}!`, icon, question, themes });
+// the host says it, and the phones ask `question`. `themes` only help the writer to vary, and
+// `how` tells it what makes the puzzle.
+const category = (what, icon, question, themes, { title = `It’s ${what}!`, how = null } = {}) => ({ what, title, icon, question, themes, how });
 
 export const CATEGORIES = {
-  player: category('one of you', '👀', 'Which one of you is it?'),
+  player: category('one of you', '👀', 'Who said that?', [], { title: 'Who said that?' }),
+
+  // The puzzle is in the idea, never in the answer.
+  cats: category('a movie played by cats', '🐱', 'Which movie is it?', ['adventure movies', 'the biggest science-fiction and fantasy movies', 'family comedies everyone has seen', 'romantic movies everyone knows', 'animated movies', 'Christmas movies'], {
+    how: 'A very famous movie in which every role is played by an ordinary cat in costume. No human anywhere. Cats are in every painting, and it must be funny. Begin with the kind of world the movie happens in, then its time and place, then the objects of the story, and end with its most famous scene.',
+  }),
+  song: category('a song, painted word for word', '🎶', 'Which song is it?', ['pop songs of the eighties', 'rock classics', 'songs from animated movies', 'French songs the whole world knows', 'Christmas songs', 'disco and dance songs', 'songs of the last twenty years'], {
+    how: 'The title of a hugely famous song, painted literally, as if nobody had ever heard the music. Choose a title made of things that can be painted. Never paint a singer, musicians or a stage. Begin with one word of the title in its broadest sense, then add the other words one after the other until the whole title is in front of everyone.',
+  }),
+  lair: category('the home of someone famous', '🗝️', 'Who lives here?', ['fairy tales', 'superheroes and villains', 'animated movies', 'children’s books', 'legends and mythology', 'people from history'], {
+    title: 'Whose home is this?',
+    how: 'The home of a very famous character, or of someone from history, while nobody is in. Begin with the region and the kind of building, then a room that tells what sort of person lives here, then everyday objects made for them alone (their fridge, their bathroom, their slippers), and end with their most famous objects together. No portrait, statue or photo of them.',
+  }),
+  scene: category('a famous story, just after everyone has left', '🔎', 'What happened here?', ['fairy tales', 'children’s stories', 'the most famous movies', 'myths and legends', 'great moments of history'], {
+    title: 'What happened here?',
+    how: 'The scene of a very famous story, a minute after everyone has left, like a detective would find it. Nobody is there. Begin with the place in general, then the first sign that something happened, then clues of who was here, and end with every famous clue together. Choose a story with a clear, cheerful or funny mess, never a tragedy.',
+  }),
+  review: category('a famous place, seen by a very unhappy tourist', '⭐', 'Which place is it?', ['monuments of Europe', 'monuments of the Americas', 'monuments of Asia and Africa', 'cities people visit on holiday', 'famous places in nature'], {
+    title: 'One-star review!',
+    how: 'A very famous monument, city or place in nature. A very unhappy tourist has written about it, one sentence for each of the four guessable paintings, in the field review: funny, petty, unfair, about what everyone loves in this place, and never naming it, its city or its country. At most 12 words each. The sentences also go from general to specific. Example for the pyramids: "Sand in my shoes since Tuesday." then "Three huge triangles, and not one elevator."',
+  }),
+  hybrid: category('two animals in one', '🧬', 'Which two animals?', ['farm animals and animals of the savanna', 'birds and big mammals', 'sea animals and pets', 'jungle animals and forest animals', 'reptiles and cute animals'], {
+    how: 'One magnificent, friendly creature that is half one very famous animal and half another, as different as possible, both known to a five-year-old. Begin with the landscape and the traces it leaves, then its skin, fur or feathers from close up with both textures side by side, then a part of each animal, then nearly all of it. The answer names both ("A penguin and a giraffe"). accept_en and accept_fr hold both names in both orders, joined by "and" or "et", and the funny mixed names people might invent.',
+  }),
 
   animal: category('an animal', '🐾', 'Which animal is it?', ['farm animals', 'pets', 'animals of the savanna', 'animals of the jungle', 'forest animals', 'sea animals', 'birds', 'animals of the snow and ice', 'small garden creatures']),
 
@@ -38,17 +62,12 @@ export const CATEGORIES = {
   christmas: category('something about Christmas', '🎄', 'What is it?', ['the tree', 'the table', 'traditions', 'Santa’s world']),
 };
 
-// What this family finds the most fun comes back in every five rounds; the fifth is a famous person or a thing.
-export const FAVOURITES = {
-  animals: ['animal'],
-  places: ['monument', 'monument', 'city', 'country', 'nature'],
-  food: ['vegetable', 'vegetable', 'fruit', 'dish'],
-  movies: ['movie', 'cartoon'],
-};
-export const EXTRAS = {
-  people: ['singer', 'star', 'champion', 'painter', 'scientist', 'ruler', 'fairy', 'toon', 'job'],
-  things: ['instrument', 'toy', 'vehicle', 'sport', 'clothes', 'home', 'christmas'],
-};
+// Out of five rounds that are not about a guest, four are a puzzle and one is a classic.
+export const PUZZLES = ['cats', 'song', 'lair', 'scene', 'review', 'hybrid'];
+export const CLASSICS = ['animal', 'monument', 'city', 'country', 'nature', 'movie', 'cartoon'];
+
+// Shown to the host as examples, so nobody could play them fairly.
+export const SPOILED = ['Titanic', 'Aladdin', 'Yellow Submarine', 'Batman', 'Goldilocks and the Three Bears', 'The Leaning Tower of Pisa', 'A penguin and a giraffe', 'A penguin', 'The pyramids of Giza'];
 
 // What clients may know of a category.
 export function announce(id) {

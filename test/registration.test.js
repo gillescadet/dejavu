@@ -194,15 +194,15 @@ test('the host sees how many questions each guest has answered, but never the an
   const say = (message) => lea.socket.send(JSON.stringify({ type: 'interview', ...message }));
   await lea.until(({ type }) => type === 'phone');
   say({ action: 'start' });
-  for (let i = 1; i <= 5; i += 1) {
+  for (let i = 1; i <= 3; i += 1) {
     await lea.until(({ interview }) => interview?.number === i && interview.question);
     say({ action: 'answer', text: 'my yellow boots' });
-    await laptop.until(progress(i, i === 5));
+    await laptop.until(progress(i, true));
   }
-  const { guests } = await admin.until((message) => message.guests?.some(({ ready }) => ready));
-  assert.deepEqual(guests, [{ name: 'Gilles', answers: 0, of: 5, ready: false }, { name: 'Léa', answers: 5, of: 5, ready: true }]);
+  const { guests } = await admin.until((message) => message.guests?.some(({ answers }) => answers === 3));
+  assert.deepEqual(guests, [{ name: 'Gilles', answers: 0, of: 3, ready: false }, { name: 'Léa', answers: 3, of: 3, ready: true }]);
   assert.equal((await lea.until(({ type }) => type === 'phone')).guests, null);
-  assert.equal(JSON.stringify([await laptop.until(progress(5, true)), guests]).includes('boots'), false);
+  assert.equal(JSON.stringify([await laptop.until(progress(3, true)), guests]).includes('boots'), false);
 });
 
 test('only the admin can run the game from a phone, and players in a game cannot be deleted', async () => {

@@ -23,13 +23,17 @@
 
   <section class="scene waiting" id="waiting">
     <div id="paints"></div>
-    <div id="jokerCards" hidden>
-      <div class="joker" data-joker="double"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M6 14L16 26M16 14L6 26M24 16C25 10 35 11 34 18C33 22 26 24 24 28H35"/></svg><h3>Double</h3><p>Everything you win counts twice</p></div>
-      <div class="joker" data-joker="whisper"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M6 8H34V27H20L12 34V27H6ZM14 18H14.1M20 18H20.1M26 18H26.1"/></svg><h3>Whisper</h3><p>A secret clue, for half the points</p></div>
-      <div class="joker" data-joker="sabotage"><svg aria-hidden="true" viewBox="0 0 40 40"><circle cx="20" cy="20" r="14"/><path d="M10 10L30 30"/></svg><h3>Sabotage</h3><p>A rival misses the next picture</p></div>
-    </div>
     <h2 id="waitingTitle">The painter is at work</h2>
     <p id="waitingText"></p>
+  </section>
+
+  <section class="scene gift" id="gift">
+    <p class="over" id="giftOver"></p>
+    <div id="giftBadge"></div>
+    <div id="giftFaces"></div>
+    <h1 id="giftTitle"></h1>
+    <p id="giftText"></p>
+    <p id="giftTricks" aria-hidden="true"></p>
   </section>
 
   <section class="scene intro" id="intro">
@@ -45,6 +49,7 @@
       <img id="under" alt=""><img id="picture" alt="The picture to guess">
       <svg id="ring" aria-hidden="true" viewBox="0 0 806 556"></svg>
       <p id="rule"></p>
+      <p id="review"></p>
       <p id="category"></p>
     </div>
     <div class="status">
@@ -53,6 +58,15 @@
       <p id="nextText"></p>
     </div>
     <div id="balloons"></div>
+  </section>
+
+  <section class="scene vote" id="vote">
+    <p class="over" id="voteOver"></p>
+    <h1 id="voteQuestion"></h1>
+    <figure><img id="votePicture" alt="What someone here answered"><figcaption id="voteQuote"></figcaption></figure>
+    <div id="voteFaces"></div>
+    <div class="track"><div id="voteBar"></div></div>
+    <p id="voteResult"></p>
   </section>
 
   <section class="scene win" id="win">
@@ -79,7 +93,6 @@
   <section class="scene nobody" id="nobody">
     <h1 id="nobodyTitle"></h1>
     <figure><img id="nobodyPicture" alt=""><figcaption id="nobodyAnswer"></figcaption></figure>
-    <p id="nobodyExtra"></p>
     <div class="prizes"></div>
   </section>
 
@@ -88,6 +101,7 @@
     <p id="boardNext"></p>
     <div id="columns"></div>
     <ol id="others"></ol>
+    <div id="show" hidden><h2 id="showTitle"></h2><p id="showText"></p><div id="actors"></div></div>
   </section>
 
   <section class="scene podium" id="podium">

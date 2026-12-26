@@ -1,6 +1,7 @@
 import { landscape, lights, snowCap } from '/shared/christmas.js';
 import { avatarSvg } from '/shared/faces.js';
 import { connect } from '/shared/live.js';
+import { garble, SABOTAGES, SHIELD } from '/shared/sabotage.js';
 import { fitStage } from '/shared/stage.js';
 import { Effects } from '/tv/effects.js';
 import { Sound } from '/tv/sound.js';
@@ -22,7 +23,12 @@ const LAYOUTS = [
   { players: 12, width: 124, places: [[2, 8], [102, 88], [2, 178], [102, 258], [2, 348], [102, 428]] },
   { players: Infinity, width: 110, places: [0, 1, 2, 3, 4].flatMap((row) => [[2, 6 + row * 118], [114, 6 + row * 118]]) },
 ];
-const PRIZES = { funniest: ['Funniest', '😂'], silliest: ['Silliest', '🤪'] };
+const JOKERS = {
+  double: { title: 'Double', text: 'Everything you win in the next round counts twice', color: '#FF9A3C', path: '<path d="M6 14L16 26M16 14L6 26M24 16C25 10 35 11 34 18C33 22 26 24 24 28H35"/>' },
+  whisper: { title: 'Whisper', text: 'Secret clues for a whole round, for half the points', color: '#A9DDF7', path: '<path d="M6 8H34V27H20L12 34V27H6ZM14 18H14.1M20 18H20.1M26 18H26.1"/>' },
+  sabotage: { title: 'Sabotage', text: 'Play a trick on a rival, or raise your shield', color: '#FF9EC4', path: '<circle cx="20" cy="20" r="14"/><path d="M10 10L30 30"/>' },
+};
+const VOTE_COLORS = ['#FFD84D', '#FF9A3C', '#FF9EC4', '#A9DDF7']; // the same on the phones
 const QUIPS = [
   'Mixing the colours…', 'Please do not lick the paint.', 'The painter asks for one more cookie.',
   'Is that a masterpiece or a mistake?', 'Hold your balloons, nearly there.', 'Real art takes at least half a minute.',
@@ -153,21 +159,22 @@ function render(next) {
   $('pause').textContent = next.paused ? 'Resume' : 'Pause';
   $('mute').textContent = next.muted ? 'Unmute voice' : 'Mute voice';
   if (next.muted) sound.hush();
-  effects.snowing = ['lobby', 'waiting', 'intro', 'leaderboard', 'podium'].includes(next.phase);
+  effects.snowing = ['lobby', 'waiting', 'gift', 'show', 'intro', 'leaderboard', 'podium'].includes(next.phase);
 
   if (next.phase !== previous?.phase) showing = null;
+  if (next.phase !== 'show') $('show').hidden = true;
   if (next.phase !== 'lobby' && !$('voices').hidden) closeVoices(); // the game was started from a phone
   if (next.phase === 'lobby' && previous && previous.phase !== 'lobby') {
     sound.hush();
     effects.clear();
     $('caption').classList.remove('on');
   }
-  ({ lobby: renderLobby, waiting: renderWaiting, intro: renderIntro, playing: renderPlaying, reveal: renderReveal, leaderboard: renderLeaderboard, podium: renderPodium })[next.phase](previous);
+  ({ lobby: renderLobby, waiting: renderWaiting, gift: renderGift, show: renderShow, intro: renderIntro, playing: renderPlaying, reveal: renderReveal, leaderboard: renderLeaderboard, podium: renderPodium })[next.phase](previous);
   updateMusic();
 }
 
 function updateMusic() {
-  if (view?.phase === 'playing' && !view.paused) sound.play(view.frame);
+  if (view?.phase === 'playing' && !view.paused) sound.play(view.frame ?? 1);
   else sound.stop();
 }
 
@@ -228,6 +235,8 @@ function decorate() {
   put('waiting', landscape({ back: '#1B4A63', snow: '#A9DDF7', height: 170, trees: [[120, 130, 1, '#0C4A44'], [1150, 128, 1.15, '#0C4A44'], [1050, 140, 0.7, '#0C4A44']] }));
   put('intro', landscape({ back: '#FFE58A', trees: [[110, 156, 1.25], [1170, 150, 1.4], [1050, 160, 0.8]] }) + lights(1280, 5, { wire: '#3B1700' }));
   put('playing', landscape({ back: '#0F574F', snow: '#125F57', height: 190, trees: [[70, 150, 1.1, '#145B53'], [180, 166, 0.75, '#145B53'], [1210, 150, 1.2, '#145B53'], [1110, 164, 0.7, '#145B53']] }));
+  put('gift', landscape({ back: '#1D6A61', trees: [[110, 152, 1.3, '#145B53'], [1165, 150, 1.4, '#145B53'], [1060, 162, 0.8, '#145B53']] }) + cosy);
+  put('vote', lights(1280, 5));
   put('win', '<div class="rays"></div>');
   put('nobody', landscape({ back: '#1B4A63', snow: '#FFFFFF', height: 150 }));
   put('leaderboard', landscape({ back: '#C9EBFB', height: 260 }) + lights(1280, 5, { wire: '#0B2C3D' }));
@@ -271,7 +280,6 @@ function buildPaints() {
 function renderWaiting(previous) {
   if (scene !== 'waiting') {
     for (const paint of $('paints').children) paint.classList.remove('full');
-    showJokers(null);
     $('waitingTitle').textContent = view.number === 0 ? 'How to play' : 'The painter is at work';
     if (view.number === 0) $('waitingText').textContent = 'Phones at the ready…';
     else cycleQuips();
@@ -290,20 +298,33 @@ async function cycleQuips() {
   }
 }
 
-// While the host explains the jokers, their cards take the place of the baubles.
-function showJokers(current) {
-  if (current && $('jokerCards').hidden) sound.inflate();
-  $('jokerCards').hidden = !current;
-  $('paints').hidden = Boolean(current);
-  for (const card of $('jokerCards').children) {
-    card.classList.toggle('on', card.dataset.joker === current);
-    card.classList.toggle('off', current !== 'all' && card.dataset.joker !== current);
-  }
-}
-
 function showWaitingText(text) {
   $('waitingText').textContent = text;
   if (!calm) $('waitingText').animate([{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { duration: 400, easing: 'ease-out' });
+}
+
+// ---- Jokers and sabotages, between two rounds
+
+function renderGift() {
+  if (showing) return;
+  showing = view.gift;
+  const joker = JOKERS[view.gift.joker];
+  $('giftOver').textContent = joker ? 'A new joker is on your phones!' : 'Santa has a soft heart';
+  $('giftBadge').hidden = !joker;
+  if (joker) {
+    $('giftBadge').style.background = joker.color;
+    $('giftBadge').innerHTML = `<svg aria-hidden="true" viewBox="0 0 40 40">${joker.path}</svg>`;
+  }
+  $('giftFaces').replaceChildren(...view.gift.players.map((player) => {
+    const guest = make('div', 'guest');
+    guest.append(face(player), player.name);
+    return guest;
+  }));
+  $('giftTitle').textContent = joker?.title ?? 'Your jokers are back!';
+  $('giftText').textContent = joker?.text ?? 'Pick one on your phone, then tap Ready';
+  $('giftTricks').textContent = view.gift.joker === 'sabotage' ? [...Object.values(SABOTAGES), SHIELD].map(({ icon }) => icon).join(' ') : '';
+  enter('gift');
+  setTimeout(() => sound.prize(), 400);
 }
 
 function renderIntro() {
@@ -345,6 +366,7 @@ function renderIntro() {
 // ---- Playing
 
 function renderPlaying(previous) {
+  if (view.vote) return renderVote();
   const { frame, frames, picture, value, twist } = view;
   if (scene !== 'playing') {
     clearBalloons();
@@ -361,6 +383,7 @@ function renderPlaying(previous) {
   $('points').textContent = plural(value, 'point');
   $('roundText').textContent = `${view.final ? 'Last round, double points' : `Round ${view.number} of ${view.total}`}\nPicture ${frame + 1} of ${frames}`;
   $('rule').textContent = twist ? `${twist.title}: ${twist.text}` : '';
+  $('review').textContent = view.review ? `★☆☆☆☆  “${view.review}”` : '';
   $('category').textContent = view.category ? `${view.category.icon} ${view.category.title}` : '';
   $('playing').classList.toggle('about-player', view.category?.id === 'player');
   for (const guess of view.balloons) {
@@ -399,7 +422,8 @@ function drawRing(left) {
 function drawClock() {
   const left = view.paused ? view.remaining : Math.max(0, endsAt - performance.now());
   const seconds = Math.ceil(left / 1000);
-  if (view.phase === 'playing') {
+  if (view.vote) $('voteBar').style.width = `${view.duration ? (left / view.duration) * 100 : 0}%`;
+  else if (view.phase === 'playing') {
     drawRing(left);
     const isLast = view.nextValue === null;
     $('nextText').textContent = view.drying ? 'The next picture\nis still drying…' : view.closing ? 'Checking the\nlast balloons…' : `${isLast ? 'The answer' : plural(view.nextValue, 'point')} in\n${plural(seconds, 'second')}`;
@@ -433,7 +457,7 @@ function launch(guess) {
   element.style.setProperty('--text', `${Math.max(9, Math.min(width * (guess.text.length > 22 ? 0.1 : guess.text.length > 11 ? 0.12 : 0.145), (width * 1.36) / longest))}px`);
   const skin = make('div', 'skin');
   skin.style.background = color;
-  skin.append(face(player), make('strong', '', guess.text), make('small', '', guess.name));
+  skin.append(face(player), make('strong', '', guess.text), make('small', '', guess.pranks ? `${guess.name} ${guess.pranks}` : guess.name));
   element.append(skin);
   element.insertAdjacentHTML('beforeend', `<svg class="string" aria-hidden="true" viewBox="0 0 94 60"><path d="M37 11L47 0L57 11Z" fill="${color}"/><path d="M47 11C33 26 61 40 47 58" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/></svg>`);
   $('balloons').append(element);
@@ -491,13 +515,88 @@ function clearBalloons() {
   $('balloons').replaceChildren();
 }
 
+// ---- Who said that?
+
+function renderVote() {
+  const { vote, picture } = view;
+  if (scene !== 'vote' || showing !== picture) {
+    showing = picture;
+    $('votePicture').src = picture;
+    $('voteOver').textContent = `${view.final ? 'Last round, double points' : `Round ${view.number} of ${view.total}`} · Who said that?`;
+    writeTitle(vote.question);
+    $('voteQuote').textContent = '';
+    $('voteResult').textContent = 'Pick a name on your phone!';
+    $('voteFaces').className = '';
+    $('voteFaces').replaceChildren(...vote.faces.map(({ id, name }, index) => {
+      const card = make('div', 'suspect');
+      card.dataset.id = id;
+      card.style.background = VOTE_COLORS[index];
+      card.append(face(findPlayer(id)), make('strong', '', name), make('div', 'voters'));
+      return card;
+    }));
+    enter('vote');
+    sound.picture();
+  }
+  showQuote(vote.quote);
+}
+
+function writeTitle(text) {
+  $('voteQuestion').textContent = text;
+  $('voteQuestion').style.fontSize = `${text.length <= 34 ? 66 : text.length <= 46 ? 54 : 46}px`;
+}
+
+function showQuote(quote) {
+  if (!quote || $('voteQuote').textContent) return;
+  $('voteQuote').textContent = `“${quote}”`;
+  if (!calm) $('voteQuote').animate([{ transform: 'translateX(-50%) scale(.3) rotate(-6deg)', opacity: 0 }, { transform: 'translateX(-50%) scale(1.08)', opacity: 1, offset: 0.7 }, { transform: 'translateX(-50%)' }], { duration: 500, easing: 'ease-out' });
+  sound.inflate();
+}
+
+// The voters gather under the face they picked, then the one who said it lights up.
+async function renderUnmask() {
+  if (showing?.vote) return;
+  const { result } = view;
+  if (scene !== 'vote') { // the TV was opened during the reveal
+    view = { ...view, vote: result.vote, picture: result.picture };
+    renderVote();
+  }
+  showing = result;
+  const { vote, finders, subject } = result;
+  showQuote(vote.quote);
+  $('voteBar').style.width = '0';
+  $('voteResult').textContent = '';
+  writeTitle('And it was…');
+  sound.stop();
+  sound.drumroll(2.2);
+  const card = (id) => $('voteFaces').querySelector(`[data-id="${id}"]`);
+  for (const { id, vote: picked } of vote.votes) {
+    card(picked)?.querySelector('.voters').append(face(findPlayer(id)));
+    await wait(Math.min(180, 1600 / vote.votes.length));
+  }
+  await wait(2500 - Math.min(180 * vote.votes.length, 1600));
+  if (showing !== result) return;
+  $('voteFaces').className = 'known';
+  card(subject.id).classList.add('guilty');
+  writeTitle(`It was ${subject.name}!`);
+  const lines = [
+    finders.length ? `${plural(finders.length, 'player')} got it: ${finders[0].points > 0 ? `+${Math.min(...finders.map(({ points }) => points))} each` : ''}` : 'Nobody got it!',
+    subject.fooled ? `${subject.name} fooled ${subject.fooled}: +${subject.points}` : `${subject.name} fooled nobody`,
+  ];
+  $('voteResult').textContent = lines.join('\n');
+  sound.fanfare();
+  const box = card(subject.id).getBoundingClientRect();
+  const stage = $('stage').getBoundingClientRect();
+  effects.burst(((box.left + box.width / 2 - stage.left) / stage.width) * 1280, ((box.top + box.height / 2 - stage.top) / stage.height) * 720);
+}
+
 // ---- Reveal
 
 async function renderReveal() {
+  if (view.result.vote) return renderUnmask();
   if (showing) return renderPrizes();
   const { result } = view;
   showing = result;
-  const { winner, finders, subject } = result;
+  const { winner, finders } = result;
   for (const prizes of document.querySelectorAll('.prizes')) prizes.replaceChildren();
   const animated = scene === 'playing' && !calm;
   sound.stop();
@@ -507,11 +606,9 @@ async function renderReveal() {
   }
 
   if (!winner) {
-    $('nobodyTitle').textContent = subject ? 'Nobody recognised you!' : 'Nobody got it!';
+    $('nobodyTitle').textContent = 'Nobody got it!';
     $('nobodyPicture').src = result.picture;
-    showSubject($('nobody'), subject);
     $('nobodyAnswer').textContent = result.answer;
-    $('nobodyExtra').textContent = subject ? `${subject.name} hid a little too well` : '';
     if (animated) await wait(700);
     if (showing !== result) return;
     sound.nobody();
@@ -530,9 +627,8 @@ async function renderReveal() {
     return item;
   })] : []));
   $('winOthers').classList.toggle('many', others.length > 8);
-  $('winExtra').textContent = subject ? (subject.points ? `${subject.name} earns ${subject.points} for hiding` : `${subject.name} was found at once`) : '';
+  $('winExtra').textContent = winner.thief ? `🦝 ${winner.thief} runs off with half!` : '';
   $('winPicture').src = result.picture;
-  showSubject($('win'), subject);
   $('winAnswer').textContent = result.answer;
 
   // The balloons still flying turn to gold. The first one then floats to the middle, swells,
@@ -577,18 +673,13 @@ async function renderReveal() {
 async function renderPrizes() {
   if (scene !== 'win' && scene !== 'nobody') return;
   const box = $(scene).querySelector('.prizes');
-  const { funniest, silliest } = view.result;
-  if (box.childElementCount || !(funniest || silliest)) return;
-  for (const [kind, prize] of Object.entries({ funniest, silliest })) {
-    if (!prize) continue;
-    const [title, emoji] = PRIZES[kind];
-    const card = make('div', `prize ${kind}`);
-    const portrait = make('div', 'portrait');
-    portrait.append(face(findPlayer(prize.id)), make('span', 'emoji', emoji));
-    const words = make('div', 'words');
-    words.append(make('h3', '', title), make('p', 'said', `“${prize.text}”`), make('p', 'who', `${prize.name} +${prize.points}`));
-    card.append(portrait, words);
-    box.append(card);
+  const { funniest, silly } = view.result;
+  if (box.childElementCount || !(funniest || silly.length)) return;
+  if (funniest) box.append(prizeCard('funniest', 'Funniest', '😂', [face(findPlayer(funniest.id))], `“${funniest.text}”`, `${funniest.name} +${funniest.points}`));
+  if (silly.length) {
+    const naughty = [...new Set(silly.map(({ id }) => id))];
+    const names = naughty.map((id) => findPlayer(id).name);
+    box.append(prizeCard('coal', 'Coal: −10', '🪨', naughty.slice(0, 1).map((id) => face(findPlayer(id))), silly.slice(0, 2).map(({ text }) => `“${text}”`).join(', ') + (silly.length > 2 ? '…' : ''), `${names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(' and ')}`));
   }
   await wait(900); // after the scene has opened
   for (const card of [...box.children]) {
@@ -598,13 +689,14 @@ async function renderPrizes() {
   }
 }
 
-// The one moment a real face goes with a guest's round.
-function showSubject(section, subject) {
-  section.querySelector('.subject-face')?.remove();
-  if (!subject) return;
-  const portrait = face(findPlayer(subject.id));
-  portrait.classList.add('subject-face');
-  section.querySelector('figure').append(portrait);
+function prizeCard(kind, title, emoji, faces, said, who) {
+  const card = make('div', `prize ${kind}`);
+  const portrait = make('div', 'portrait');
+  portrait.append(...faces, make('span', 'emoji', emoji));
+  const words = make('div', 'words');
+  words.append(make('h3', '', title), make('p', 'said', said), make('p', 'who', who));
+  card.append(portrait, words);
+  return card;
 }
 
 // ---- Leaderboard
@@ -617,7 +709,7 @@ function renderLeaderboard() {
     : missing.length === 0 ? 'Everyone is ready!'
       : missing.length <= 2 ? `Waiting for ${missing.join(' and ')}`
         : `${ready.length} of ${ready.length + missing.length} are ready`;
-  const advice = final ? '' : painted < 5 ? `${painted} of 5 pictures painted` : 'Tap Ready on your phone';
+  const advice = final ? '' : painted < view.toPaint ? `${painted} of ${plural(view.toPaint, 'picture')} painted` : 'Tap Ready on your phone';
   const left = view.total - view.number;
   const ahead = final ? '' : left === 1 ? 'Only the last round to go!' : `${left} rounds to go`;
   $('boardNext').replaceChildren(make('strong', '', ahead), `${status}\n${advice}`);
@@ -628,7 +720,9 @@ const TICK = '<span class="tick"><svg aria-hidden="true" viewBox="0 0 20 20"><pa
 function buildLeaderboard() {
   const rows = view.leaderboard;
   showing = rows;
-  $('boardTitle').textContent = headline(rows);
+  const title = headline(rows);
+  $('boardTitle').textContent = title;
+  $('boardTitle').style.fontSize = `${Math.min(56, 1400 / title.length)}px`;
   const inColumns = rows.length > 8 ? 7 : rows.length;
   const width = rows.length > 8 ? 860 : 1168;
   const gap = 14;
@@ -676,10 +770,290 @@ function buildLeaderboard() {
   }
 }
 
+// ---- The show: who plays what on whom, before the next round
+//
+// The leaderboard dims, the faces concerned leave their place and grow, and the trick happens
+// between them. Then everyone goes back, and the victim keeps a souvenir on their picture.
+
+const LEFT = 250;
+const RIGHT = 780;
+const MIDDLE = 515;
+const ACTOR = 250; // how wide a face is on stage
+const spring = 'cubic-bezier(.2, .9, .3, 1.35)';
+
+async function renderShow() {
+  const { act } = view;
+  if (showing === act.number) return;
+  if (scene !== 'leaderboard') buildLeaderboard(); // the TV was opened during the show
+  showing = act.number;
+  const over = () => showing !== act.number || view.phase !== 'show';
+  $('caption').classList.remove('on');
+  $('actors').replaceChildren();
+  $('show').hidden = false;
+  if (act.joker === 'trick') await playTrick(act, over);
+  else await playOwn(act, over);
+}
+
+function announce(title, text) {
+  $('showTitle').textContent = title.replace('!!', '!');
+  $('showTitle').style.fontSize = `${Math.min(84, 1500 / title.length)}px`;
+  $('showText').textContent = text;
+  if (!calm) $('showTitle').animate([{ transform: 'scale(1.8) rotate(-4deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 400, easing: 'ease-out' });
+}
+
+// A player coming from their place on the leaderboard to the front of the stage.
+function actor(player, x, y = 210, size = ACTOR) {
+  const element = make('div', 'actor');
+  element.style.cssText = `left: ${x}px; top: ${y}px; --size: ${size}px`;
+  const portrait = face(player);
+  const name = make('strong', '', player.name);
+  element.append(portrait, name);
+  $('actors').append(element);
+  const seat = $('leaderboard').querySelector(`[data-id="${player.id}"] .face`)?.getBoundingClientRect();
+  const stage = $('stage').getBoundingClientRect();
+  const scale = stage.width / 1280;
+  const home = seat
+    ? `translate(${(seat.left - stage.left) / scale - x}px, ${(seat.top - stage.top) / scale - y}px) scale(${seat.width / scale / size})`
+    : 'translateY(700px)';
+  const move = (frames, options) => (calm ? { finished: Promise.resolve() } : element.animate(frames, { fill: 'forwards', ...options }));
+  move([{ transform: home, transformOrigin: '0 0' }, { transform: 'none', transformOrigin: '0 0' }], { duration: 650, easing: spring });
+  return {
+    player, element, portrait, name, x, y,
+    leave: () => move([{ transform: 'none', transformOrigin: '0 0' }, { transform: home, transformOrigin: '0 0' }], { duration: 450, easing: 'ease-in' }),
+  };
+}
+
+function prop(emoji, x, y, size = 130) {
+  const element = make('div', 'prop', emoji);
+  element.style.cssText = `left: ${x}px; top: ${y}px; font-size: ${size}px`;
+  $('actors').append(element);
+  return element;
+}
+
+const animate = (element, frames, options) => (calm ? Promise.resolve() : element.animate(frames, { fill: 'forwards', easing: 'ease-in-out', ...options }).finished.catch(() => {}));
+const shake = (element, times = 4) => animate(element, [{ rotate: '0deg' }, { rotate: '-9deg' }, { rotate: '9deg' }, { rotate: '0deg' }], { duration: 180, iterations: times, fill: 'none' });
+
+// From one place to another, in little hops, in one flying arc, or straight.
+function travel(element, dx, dy, { from = 0, hops = 1, height = 170, duration = 1000, spin = 0, flip = false } = {}) {
+  const frames = [];
+  const steps = hops * 8;
+  for (let i = 0; i <= steps; i += 1) {
+    const share = i / steps;
+    const jump = Math.abs(Math.sin(share * hops * Math.PI)) * height;
+    frames.push({ transform: `translate(${from + dx * share}px, ${dy * share - jump}px) rotate(${spin * share}deg)${flip ? ' scaleX(-1)' : ''}` });
+  }
+  return animate(element, frames, { duration, easing: 'linear' });
+}
+
+function scatter(emojis, x, y, count = 9) {
+  for (let i = 0; i < count; i += 1) {
+    const bit = prop(emojis[i % emojis.length], x, y, 44 + Math.random() * 34);
+    const angle = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+    const far = 150 + Math.random() * 130;
+    animate(bit, [{ transform: 'scale(.2)', opacity: 1 }, { transform: `translate(${Math.cos(angle) * far}px, ${Math.sin(angle) * far}px) rotate(${Math.random() * 360}deg)`, opacity: 0 }], { duration: 900 + Math.random() * 700, easing: 'ease-out' });
+  }
+}
+
+// What each trick does to its victim: (victim, thing, attacker) -> done.
+const TRICKS = {
+  async mouse({ element, name, player, x, y }, thing) {
+    // It nibbles the name, letter after letter.
+    const letters = [...player.name];
+    animate(thing, [{ transform: thing.at }, { transform: `${thing.at} translate(-40px, 150px) scale(.8)` }], { duration: 250 });
+    name.replaceChildren(...letters.map((letter) => make('span', '', letter)));
+    for (let i = 1; i < letters.length; i += 2) {
+      await wait(230);
+      sound.tick();
+      animate(name.children[i], [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(60px) rotate(120deg) scale(.4)' }], { duration: 350 });
+    }
+    scatter(['🧀', '✨'], x + 100, y + 190, 6);
+    await shake(element, 2);
+  },
+  async mirror({ portrait, name, player }) {
+    await animate(portrait, [{ transform: 'scaleX(1)' }, { transform: 'scaleX(-1)' }], { duration: 240, iterations: 5, fill: 'forwards' });
+    name.textContent = garble(['mirror'], player.name);
+    sound.prize();
+    await animate(name, [{ transform: 'rotateY(180deg)' }, { transform: 'none' }], { duration: 400 });
+  },
+  async emoji({ element, name, x, y }, thing) {
+    await animate(thing, [{ transform: thing.at }, { transform: `${thing.at} scale(1.9)`, offset: 0.5 }, { transform: `${thing.at} scale(1.35)` }], { duration: 450 });
+    sound.slam();
+    name.textContent = '🙊🤷💬';
+    scatter(['💬', '❓'], x + 90, y + 90);
+    await shake(element, 3);
+  },
+  async spanish({ element, name, player, x, y }) {
+    name.textContent = `¡${player.name}!`;
+    scatter(['🌹', '💃', '🪭'], x + 90, y + 80, 11);
+    await animate(element, [{ rotate: '0deg' }, { rotate: '-14deg' }, { rotate: '14deg' }, { rotate: '0deg' }], { duration: 420, iterations: 4, fill: 'none' });
+  },
+  async french({ element, name, player, x, y }, thing) {
+    for (let i = 0; i < 3; i += 1) {
+      animate(element, [{ transform: 'none' }, { transform: 'translateY(26px) scaleY(.86)' }, { transform: 'none' }], { duration: 300, fill: 'none' });
+      sound.pop();
+      await animate(thing, [{ transform: `${thing.at} rotate(-55deg)` }, { transform: `${thing.at} rotate(25deg)` }, { transform: `${thing.at} rotate(-55deg)` }], { duration: 320 });
+    }
+    name.textContent = `Oh là là, ${player.name}`;
+    scatter(['🥐', '🧀', '🍷'], x + 90, y + 80);
+  },
+  async english({ element, name, player, x, y }, thing) {
+    await animate(thing, [{ transform: thing.at }, { transform: `${thing.at} translateY(-120px) rotate(-60deg)` }], { duration: 500 });
+    scatter(['💧', '☕', '🍪'], x + 90, y + 60, 12);
+    name.textContent = `Sir ${player.name}`;
+    await shake(element, 3);
+  },
+  async bomb({ portrait, element, x, y }, thing) {
+    for (let i = 0; i < 4; i += 1) { sound.tick(); await animate(thing, [{ transform: `${thing.at} scale(1)` }, { transform: `${thing.at} scale(${1.2 + i * 0.12})` }], { duration: 230 }); }
+    thing.textContent = '💥';
+    sound.slam();
+    effects.burst(x + 125, y + 125, 90);
+    animate(thing, [{ transform: `${thing.at} scale(1)`, opacity: 1 }, { transform: `${thing.at} scale(3.2)`, opacity: 0 }], { duration: 600 });
+    animate(portrait, [{ filter: 'none' }, { filter: 'grayscale(1) brightness(.45) contrast(1.3)' }], { duration: 150 });
+    scatter(['💨', '⭐'], x + 90, y + 90);
+    await shake(element, 6);
+  },
+  async arrow({ element, x, y }, thing) {
+    sound.slam();
+    animate(thing, [{ transform: `${thing.at} rotate(-7deg)` }, { transform: `${thing.at} rotate(7deg)` }], { duration: 70, iterations: 10, direction: 'alternate' });
+    scatter(['🪶', '1️⃣'], x + 90, y + 90, 7);
+    await shake(element, 2);
+  },
+  async thief({ element, x }, thing, attacker) {
+    await shake(element, 2);
+    const loot = prop('💰', 0, 0, 80);
+    loot.style.cssText += 'left: 60px; top: 40px;';
+    thing.append(loot);
+    sound.prize();
+    const from = attacker.x < x ? MIDDLE : 0; // where the raccoon stands now
+    await travel(thing, MIDDLE - 2 * from, 0, { from, hops: 5, height: 60, duration: 1300, flip: attacker.x < x });
+    scatter(['🪙'], attacker.x + 90, attacker.y + 90, 10);
+    sound.found(3);
+  },
+  async bat({ portrait, name }, thing) {
+    animate(thing, [{ transform: thing.at }, { transform: `${thing.at} translateY(-190px)` }], { duration: 700 });
+    animate(name, [{ transform: 'none' }, { transform: 'rotate(180deg)' }], { duration: 700 });
+    sound.inflate();
+    await animate(portrait, [{ transform: 'none' }, { transform: 'rotate(540deg)' }], { duration: 900 });
+  },
+  async opera({ element, name, x, y }) {
+    name.textContent = 'La la laaaa!';
+    for (let i = 0; i < 4; i += 1) {
+      sound.found(i);
+      scatter(['🎵', '🎶'], x + 90, y + 40, 4);
+      await animate(element, [{ transform: 'none' }, { transform: 'scale(1.12) translateY(-16px)' }, { transform: 'none' }], { duration: 380, fill: 'none' });
+    }
+  },
+};
+
+async function playTrick({ trick, by, aim, bounced, icon, title, text }, over) {
+  announce(`${by.name} → ${aim.name}: ${title}!`, text);
+  const attacker = actor(by, LEFT);
+  const target = actor(aim, RIGHT);
+  sound.sabotage();
+  await wait(900);
+  if (over()) return;
+
+  // The attacker takes a run-up and throws.
+  const thing = prop(icon, LEFT + 60, 270);
+  animate(attacker.element, [{ rotate: '0deg' }, { rotate: '-18deg', offset: 0.6 }, { rotate: '12deg' }, { rotate: '0deg' }], { duration: 600, fill: 'none' });
+  await animate(thing, [{ transform: 'scale(0)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 500 });
+  const style = { mouse: { hops: 6, height: 46, duration: 1200, flip: true }, thief: { hops: 5, height: 60, duration: 1200, flip: true }, bat: { hops: 3, height: 90, duration: 1200 }, arrow: { height: 20, duration: 380 }, bomb: { height: 230, duration: 900, spin: 360 } }[trick] ?? { height: 190, duration: 900, spin: 360 };
+  await travel(thing, MIDDLE, 0, style);
+  if (over()) return;
+  thing.at = `translate(${MIDDLE}px, 0)${style.flip ? ' scaleX(-1)' : ''}`;
+
+  let victim = target;
+  if (bounced) {
+    const shield = prop(SHIELD.icon, RIGHT + 10, 220, 210);
+    animate(shield, [{ transform: 'scale(.2)', opacity: 0 }, { transform: 'scale(1.3)', opacity: 1 }, { transform: 'scale(1)' }], { duration: 300 });
+    announce(`Boing! Back to ${by.name}!`, text);
+    sound.slam();
+    scatter(['💫', '⭐'], RIGHT + 40, 280, 8);
+    shake(thing, 2);
+    await animate(thing, [{ transform: `${thing.at} scale(1)` }, { transform: `translate(${MIDDLE / 2}px, -230px) scale(1.7) rotate(400deg)` }, { transform: 'translate(0, 0) scale(1) rotate(720deg)' }], { duration: 1300 });
+    if (over()) return;
+    thing.at = 'translate(0, 0)';
+    victim = attacker;
+  }
+  await TRICKS[trick](victim, thing, bounced ? target : attacker);
+  await wait(Math.max(0, endsAt - performance.now() - 750));
+  if (over()) return;
+  for (const one of [attacker, target]) one.leave();
+  animate(thing, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 });
+  await wait(430);
+  if (!over()) souvenir(victim.player, icon);
+}
+
+// Double, Whisper and Shield: what players do for themselves.
+async function playOwn({ joker, players, icon }, over) {
+  const names = players.length > 3 ? `${players.length} players` : players.map(({ name }) => name).join(' and ');
+  const texts = { double: ['Double', 'Everything they win in this round counts twice'], whisper: ['Whisper', 'Secret clues, but a right answer is worth half'], shield: ['Shield', 'Any trick played on them after this bounces back'] };
+  announce(`${names}: ${texts[joker][0]}!`, texts[joker][1]);
+  sound.prize();
+  // One row for a few players, two or three for a crowd. A double needs room for its twin.
+  const lines = players.length > 14 ? 3 : players.length > 6 ? 2 : 1;
+  const inRow = Math.ceil(players.length / lines);
+  const size = Math.min([ACTOR, 150, 96][lines - 1], 1160 / inRow / 1.7);
+  const pitch = Math.min(size * 1.7, 1200 / inRow);
+  const actors = players.map((player, index) => {
+    const line = Math.floor(index / inRow);
+    const here = line < lines - 1 ? inRow : players.length - inRow * (lines - 1);
+    return actor(player, 640 + (index % inRow - (here - 1) / 2) * pitch - size / 2, 345 + (line - (lines - 1) / 2) * size * 1.62 - size / 2, size);
+  });
+  await wait(800);
+  for (const { element, portrait, x, y } of actors) {
+    if (over()) return;
+    if (joker === 'double') {
+      // They literally become two.
+      const twin = portrait.cloneNode(true);
+      twin.classList.add('twin');
+      element.prepend(twin);
+      animate(twin, [{ transform: 'none' }, { transform: `translateX(${-size * 0.28}px) rotate(-10deg)` }], { duration: 500, easing: spring });
+      animate(portrait, [{ transform: 'none' }, { transform: `translateX(${size * 0.28}px) rotate(10deg)` }], { duration: 500, easing: spring });
+      const times = prop('×2', x + size * 0.27, y - size * 0.17, size * 0.36);
+      times.classList.add('times');
+      animate(times, [{ transform: 'scale(0) rotate(-30deg)' }, { transform: 'scale(1.3)' }, { transform: 'none' }], { duration: 450 });
+      sound.found(actors.length);
+    } else if (joker === 'whisper') {
+      const elf = prop('🧝', x + size * 0.75, y + size * 0.2, size * 0.55);
+      travel(elf, -size * 0.12, 0, { hops: 3, height: 16, duration: 700 });
+      const words = prop('psst…', x + size * 0.45, y - size * 0.18, size * 0.16);
+      words.classList.add('speech');
+      animate(words, [{ transform: 'scale(0)' }, { transform: 'scale(1.1)' }, { transform: 'none' }], { duration: 400 });
+      animate(portrait, [{ rotate: '0deg' }, { rotate: '12deg' }], { duration: 400 });
+      sound.tick();
+    } else {
+      const bubble = make('div', 'bubble');
+      bubble.style.cssText = `left: ${x - size * 0.13}px; top: ${y - size * 0.13}px; width: ${size * 1.26}px; height: ${size * 1.26}px`;
+      $('actors').append(bubble);
+      animate(bubble, [{ transform: 'scale(0)' }, { transform: 'scale(1.15)' }, { transform: 'none' }], { duration: 600, easing: spring });
+      const badge = prop(icon, x + size * 0.26, y + size * 0.74, size * 0.41);
+      animate(badge, [{ transform: 'translateY(-420px)' }, { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.5, 0, .8, .4)' }).then(() => { if (!over()) sound.slam(); });
+      sound.inflate();
+    }
+    await wait(Math.min(350, 1500 / actors.length));
+  }
+  await wait(Math.max(0, endsAt - performance.now() - 600));
+  if (over()) return;
+  for (const one of actors) one.leave();
+  await wait(430);
+  if (!over()) for (const player of players) souvenir(player, { double: '✌️', whisper: '🤫', shield: icon }[joker]);
+}
+
+// What was played on a player stays on their picture until the round starts.
+function souvenir(player, icon) {
+  const seat = $('leaderboard').querySelector(`[data-id="${player.id}"]`);
+  if (!seat) return;
+  const box = seat.querySelector('.souvenirs') ?? seat.appendChild(make('span', 'souvenirs'));
+  box.append(icon);
+}
+
 function headline(rows) {
   const [first, second] = rows;
   if (!first?.score) return 'All still to play for';
-  if (second?.score === first.score) return `${first.name} and ${second.name} are neck and neck`;
+  const leaders = rows.filter(({ score }) => score === first.score).length;
+  if (leaders > 2) return `${leaders} players share the lead`;
+  if (leaders === 2) return `${first.name} and ${second.name} are neck and neck`;
   if (first.previousRank !== 1) return `${first.name} takes the lead`;
   const climber = rows.filter(({ rank, previousRank }) => previousRank - rank >= 2).sort((a, b) => b.gain - a.gain)[0];
   if (climber) return `${climber.name} is climbing fast`;
@@ -753,11 +1127,10 @@ async function renderPodium() {
 // ---- Voice, captions and messages
 
 let captionTimer;
-function say({ text, url, rule, joker }) {
-  if (rule && scene === 'waiting') {
-    showWaitingText(text);
-    showJokers(joker);
-  } else {
+function say({ text, url, rule, quiet }) {
+  if (rule && scene === 'waiting') showWaitingText(text);
+  else if (quiet) $('caption').classList.remove('on');
+  else {
     $('caption').textContent = text;
     $('caption').classList.add('on');
     clearTimeout(captionTimer);

@@ -1,3 +1,5 @@
+import { hasAnswered, MAX_QUESTIONS } from './interviewer.js';
+
 const BEAT_MS = 5000;
 const MISSED_BEATS = 3; // on a busy Wi-Fi a phone can be silent for ten seconds and still be there
 const KEYS_KEPT = 50;
@@ -124,9 +126,10 @@ export class Hub {
   #roster() {
     return {
       type: 'players',
-      players: this.#players.all().map(({ id, name, score, avatar, hasSelfie, faceVersion, interview }) => ({
-        id, name, score, avatar, hasSelfie, faceVersion, connected: this.isConnected(id), interviewed: Boolean(interview?.done), answers: interview?.turns.length ?? 0,
-      })),
+      players: this.#players.all().map((player) => {
+        const { id, name, score, avatar, hasSelfie, faceVersion, stories } = player;
+        return { id, name, score, avatar, hasSelfie, faceVersion, connected: this.isConnected(id), interviewed: hasAnswered(player), answers: stories?.turns.length ?? 0, questions: MAX_QUESTIONS };
+      }),
     };
   }
 

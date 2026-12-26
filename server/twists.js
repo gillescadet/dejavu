@@ -5,6 +5,6 @@ export const TWISTS = {
   jackpot: { title: 'Jackpot', text: 'The first picture is worth double.' },
   fast: { title: 'Hurry up!', text: 'The pictures change much faster.' },
   warmth: { title: 'Warm hearts', text: 'Every warm guess earns 10 points.' },
-  comedy: { title: 'Comedy night', text: 'The funniest answer wins as much as the first right one.' },
-  generous: { title: 'Generous Santa', text: 'Every right answer wins full points.' },
+  comedy: { title: 'Comedy night', text: 'The funniest answer wins as much as a right one.' },
+  generous: { title: 'Generous Santa', text: 'Every right answer wins 100 points, on any picture.' },
 };

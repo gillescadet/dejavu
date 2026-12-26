@@ -26,12 +26,21 @@
     <div class="track"><div id="clockBar"></div></div>
   </section>
 
+  <div id="pranks" role="status"></div>
+
   <!-- Above the panel, so that an open keyboard does not cover them. -->
   <form id="guessForm" autocomplete="off" hidden>
     <label for="guess" id="guessLabel">What is it?</label>
     <input id="guess" type="text" maxlength="40" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <p id="preview" hidden></p>
     <button type="submit" class="big" id="send">Send my balloon</button>
   </form>
+
+  <section id="vote" hidden>
+    <h2 id="voteQuestion"></h2>
+    <p id="voteQuote"></p>
+    <div id="voteFaces"></div>
+  </section>
 
   <p class="secret" id="whisperText" hidden></p>
   <p class="secret" id="hintText" hidden></p>
@@ -41,14 +50,25 @@
     <p id="text">Connecting…</p>
   </section>
 
+  <section id="jokers" hidden>
+    <h2>Play a joker for the next round?</h2>
+    <div class="grid" id="jokerGrid">
+      <button type="button" class="double" id="double"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M6 14L16 26M16 14L6 26M24 16C25 10 35 11 34 18C33 22 26 24 24 28H35"/></svg><span>Double</span><small></small></button>
+      <button type="button" class="whisper" id="whisper"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M6 8H34V27H20L12 34V27H6ZM14 18H14.1M20 18H20.1M26 18H26.1"/></svg><span>Whisper</span><small></small></button>
+      <button type="button" class="sabotage" id="sabotage"><svg aria-hidden="true" viewBox="0 0 40 40"><circle cx="20" cy="20" r="14"/><path d="M10 10L30 30"/></svg><span>Sabotage</span><small></small></button>
+    </div>
+  </section>
+
+  <p id="notice" role="alert"></p>
+
   <button type="button" class="big" id="ready" hidden>I’m ready!</button>
 
   <section id="interview" hidden>
     <div id="invite">
-      <h2>Become a round!</h2>
-      <p>Answer up to 5 quick questions, and one round will be about you. The others must guess who it is.</p>
-      <p><strong>How you score:</strong> the later they find you, the more points you earn, up to 60. But if nobody does, you get nothing. So be hard to find, not impossible!</p>
-      <p class="small">Your answers go to the AI that writes and paints the pictures, and the table will see what comes out of them. Your photo is never sent.</p>
+      <h2>Three silly questions!</h2>
+      <p>One of your answers will be painted on the TV, and the others must guess who said it. The funnier, the better!</p>
+      <p><strong>How you score:</strong> 10 points for each person who picks someone else.</p>
+      <p class="small">Your answers go to the AI that writes and paints the pictures, and the table will see one of them. Your photo is never sent.</p>
       <button type="button" class="big" id="inviteYes">Ask me!</button>
     </div>
     <form id="answerForm" autocomplete="off">
@@ -56,19 +76,12 @@
       <label for="answer" id="question"></label>
       <textarea id="answer" rows="2" maxlength="200" enterkeyhint="send"></textarea>
       <button type="submit" class="big" id="answerSend">Answer</button>
-      <button type="button" class="plain" id="answerStop">That’s enough about me</button>
+      <div class="choices">
+        <button type="button" class="plain" id="answerSwap">Another question</button>
+        <button type="button" class="plain" id="answerStop">That’s enough about me</button>
+      </div>
     </form>
-    <p id="interviewDone">Your secrets are safe with the painter. One round will be about you. Act surprised!</p>
-  </section>
-
-  <section id="jokers" hidden>
-    <h2>Your jokers</h2>
-    <div class="grid">
-      <button type="button" class="double" id="double"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M6 14L16 26M16 14L6 26M24 16C25 10 35 11 34 18C33 22 26 24 24 28H35"/></svg><span>Double</span><small></small></button>
-      <button type="button" class="whisper" id="whisper"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M6 8H34V27H20L12 34V27H6ZM14 18H14.1M20 18H20.1M26 18H26.1"/></svg><span>Whisper</span><small></small></button>
-      <button type="button" class="sabotage" id="sabotage"><svg aria-hidden="true" viewBox="0 0 40 40"><circle cx="20" cy="20" r="14"/><path d="M10 10L30 30"/></svg><span>Sabotage</span><small></small></button>
-    </div>
-    <p id="notice" role="alert"></p>
+    <p id="interviewDone">Your secrets are safe with the painter. One of them will be on the TV. Act surprised!</p>
   </section>
 
   <section id="admin" hidden>
@@ -95,10 +108,11 @@
   <button type="button" class="big" id="voicesDone">Done</button>
 </dialog>
 
-<dialog id="victims" aria-labelledby="victimsTitle">
-  <h2 id="victimsTitle">Who misses the next picture?</h2>
+<dialog id="plot" aria-labelledby="plotTitle">
+  <h2 id="plotTitle"></h2>
+  <div id="tricks"></div>
   <div id="targets"></div>
-  <button type="button" class="big" id="mercy">Nobody, I’m nice</button>
+  <button type="button" class="big" id="mercy">Not now</button>
 </dialog>
 <script type="module" src="/phone.js"></script>
 </body>

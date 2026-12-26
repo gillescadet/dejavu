@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -9,7 +9,7 @@ import { askClaude } from './claude.js';
 import { Game } from './game.js';
 import { Host } from './host.js';
 import { Hub, send } from './hub.js';
-import { Interviewer, MAX_QUESTIONS } from './interviewer.js';
+import { hasAnswered, Interviewer, MAX_QUESTIONS } from './interviewer.js';
 import { createJudge } from './judge.js';
 import { createJury } from './jury.js';
 import { Media } from './media.js';
@@ -66,6 +66,8 @@ export async function startServer({
     if (progress) writeFileSync(progressFile, JSON.stringify(progress));
     else rmSync(progressFile, { force: true });
   });
+  // One line per round played, to see afterwards what worked. It names answers, so it stays on this Mac.
+  game.on('played', (round) => appendFileSync(path.join(dataDir, 'results.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), ...round })}\n`));
   const host = new Host({
     game, ask, speak, model: settings.models.host,
     show: ({ file, ...line }) => hub.toScreens({ type: 'say', ...line, url: file && media.publish(file) }),
@@ -73,10 +75,11 @@ export async function startServer({
   const interviewer = new Interviewer({
     ask, model: settings.models.interviewer,
     save: () => players.save(),
+    everyone: () => players.all(),
     changed: () => { hub.refresh(); hub.updateRoster(); },
   });
   // How far everyone is with their questions, never what they said.
-  const guestAnswers = () => players.all().map(({ name, interview }) => ({ name, answers: interview?.turns.length ?? 0, of: MAX_QUESTIONS, ready: Boolean(interview?.done) }));
+  const guestAnswers = () => players.all().map((player) => ({ name: player.name, answers: player.stories?.turns.length ?? 0, of: MAX_QUESTIONS, ready: hasAnswered(player) }));
   const name = localName();
   let listeningOn = null; // the port, kept because a closing server no longer knows it
   const isAdmin = (player) => Boolean(settings.admin) && sameName(player.name, settings.admin);
@@ -86,11 +89,8 @@ export async function startServer({
     isMuted: () => host.muted,
     log: (line) => console.log(`${new Date().toLocaleTimeString('en-GB')} ${line}`),
   });
-  game.on('moment', ({ type, by, target }) => {
-    if (type === 'sabotage') hub.toScreens({ type: 'toast', text: `${by} sabotages ${target}!` });
-  });
 
-  function onPhoneMessage(ws, id, { type, text, target, action, voice }) {
+  function onPhoneMessage(ws, id, { type, text, target, trick, action, voice }) {
     const player = players.get(id);
     if (!player) return; // deleted a moment ago
     if (type === 'host' && isAdmin(player)) return onScreenMessage({ type, action });
@@ -98,6 +98,7 @@ export async function startServer({
     if (type === 'interview') {
       if (action === 'start') interviewer.start(player);
       if (action === 'answer') interviewer.answer(player, text);
+      if (action === 'swap') interviewer.swap(player);
       if (action === 'stop') interviewer.stop(player);
       return;
     }
@@ -106,7 +107,8 @@ export async function startServer({
       ready: () => game.ready(id),
       double: () => game.double(id),
       whisper: () => game.whisper(id),
-      sabotage: () => game.sabotage(id, target),
+      vote: () => game.vote(id, target),
+      sabotage: () => game.sabotage(id, target, trick),
     };
     if (!Object.hasOwn(actions, type)) return;
     const reason = actions[type]();

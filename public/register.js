@@ -204,9 +204,9 @@ function renderCard() {
   }
   if ($('qr').dataset.id !== card.id || !$('qr').firstElementChild) $('qr').innerHTML = card.svg;
   $('qr').dataset.id = card.id;
-  const { connected, interviewed, answers = 0 } = guests.find(({ id }) => id === card.id) ?? {};
+  const { connected, interviewed } = guests.find(({ id }) => id === card.id) ?? {};
   $('cardTitle').textContent = `${card.name}’s code`;
-  $('cardText').textContent = !connected ? 'Scan it with your phone to play' : interviewed ? 'Connected, and one round will be about you!' : `Connected. ${answers} of 5 answers: finish on your phone to get your own round`;
+  $('cardText').textContent = !connected ? 'Scan it with your phone to play' : interviewed ? 'Connected, and one round will be about you!' : 'Connected. Answer the questions on your phone to get your own round';
 }
 
 function renderGuests() {
@@ -224,7 +224,7 @@ function renderGuests() {
     if (guest.hasSelfie) portrait.append(Object.assign(new Image(), { src: `/api/players/${guest.id}/selfie?v=${guest.faceVersion}`, alt: '' }));
     else portrait.innerHTML = avatarSvg(guest.avatar);
     // How many questions they have answered. A star: one round will be about them.
-    portrait.append(Object.assign(document.createElement('b'), { className: guest.interviewed ? 'answers star' : 'answers', textContent: guest.interviewed ? `★ ${guest.answers ?? ''}` : `${guest.answers ?? 0}/5` }));
+    portrait.append(Object.assign(document.createElement('b'), { className: guest.interviewed ? 'answers star' : 'answers', textContent: guest.interviewed ? `★ ${guest.answers ?? ''}` : `${guest.answers}/${guest.questions}` }));
     button.append(portrait, Object.assign(document.createElement('span'), { className: 'guest-name', textContent: guest.name }));
     const item = document.createElement('li');
     item.className = guest.connected ? 'connected' : '';

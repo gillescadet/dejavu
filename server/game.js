@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events';
+import { garble, isOnlyEmoji, SABOTAGES, SHIELD } from '../public/shared/sabotage.js';
 import { announce } from './categories.js';
+import { hasAnswered } from './interviewer.js';
 import { TWISTS } from './twists.js';
 
 const MAX_GUESS = 40;
@@ -8,23 +10,37 @@ const WARM_GIFT = 10;
 const POP_FROM = 0.8; // wrong balloons pop in the last part of each picture: 3 s of 15, too short to copy one
 const ROUNDS_PER_PLAYER = 2; // one about each guest, and as many about anything else
 const MIN_ROUNDS = 6;
-const FACES_MS = 2500; // a round about a player is introduced for longer: everyone looks around the table
+const LOOK_AROUND_MS = 2500; // a round about a player is introduced for longer: everyone looks around the table
 const MIN_FLIGHT_MS = 1200; // long enough to read a balloon before it pops
 const LAST_VERDICTS_MS = 4000; // how long the end of a picture waits for the judge
-const WRONG = new Set(['wrong', 'warm', 'decoy']);
-const UNUSED = new Set(['void', 'french', 'tooTrue']); // verdicts that leave the player their guess
+const WRONG = new Set(['wrong', 'warm']);
+const UNUSED = new Set(['void', 'language']); // verdicts that leave the player their guess
+const COAL = 10; // what each silly answer costs
+const FACES = 4; // in "Who said that?", how many players the table chooses from
+const RIGHT_VOTE = 50;
+const FOOLED = 10; // what the guest earns for each person who picked someone else
+const MOST_FOOLED = 100;
+const QUOTE_FROM = 0.4; // the painting comes first, the guest's own words after this share of the vote
+const JOKERS = ['double', 'whisper', 'sabotage']; // in the order they arrive
+const REFILL_FROM = 6; // the first round before which the lowest scores may get their jokers back
+const REFILL_EVERY = 4;
+const HAND = 4; // how many tricks a Sabotage lets its owner choose from
+const MOST_PRANKS = 3; // on the same victim, in one round
+const SPOKEN = 6; // how many jokers the voice tells before a round; the TV plays them all
 
 // The rules of the game and nothing else: no network, no AI, no files.
 //
 // `supply.prepare(number, context, onProgress)` returns a round that fills in over time:
-//   { answer, category, accept: { en, fr }, whispers, hint, twist, subjectId, pictures: [5 URLs or null] }
-// `judge({ round, text, frenchOnly })` resolves to correct, warm, wrong or french (right, wrong language).
-// `jury({ answer, guesses })` ranks the wrong guesses for the funniest and silliest prizes.
+//   { answer, category, accept: { en, fr }, whispers, hint, review, twist, subjectId, pictures: [5 URLs or null] }
+// or, for a round about a guest, "Who said that?": { answer, question, quote, subjectId, pictures: [1 URL or null] }
+// `judge({ round, text, tricks, language })` resolves to correct, warm, wrong or language (right, but not in the one imposed).
+// `jury({ answer, category, guesses })` says which wrong guess is really funny, if any, and which are silly.
 //
-// Phases: lobby -> waiting -> intro -> playing -> reveal -> leaderboard -> (waiting | intro) ... -> podium
+// Phases: lobby -> waiting -> intro -> playing -> reveal -> (gift) -> leaderboard -> (show) -> (waiting) -> intro ... -> podium
 //
 // Emits "change" whenever a screen may need redrawing, "moment" for the host voice, and
-// "progress" with what must be saved to continue after a restart (null when there is nothing).
+// "progress" with what must be saved to continue after a restart (null when there is nothing),
+// and "played" with how each round went.
 export class Game extends EventEmitter {
   #players;
   #settings;
@@ -36,6 +52,10 @@ export class Game extends EventEmitter {
 
   #present = new Set(); // players whose phone has connected since the server started
   #jokers = new Map(); // player id -> { double, whisper, sabotage }: available, armed or used
+  #unlocked = new Set(); // the jokers that have arrived
+  #gift = null; // the joker or the refill being announced
+  #refillAt = REFILL_FROM;
+  #lastTwist = 0;
   #featured = new Set(); // guests who have already been an answer
   #history = [];
   #ranks = new Map(); // player id -> rank on the previous leaderboard
@@ -47,9 +67,17 @@ export class Game extends EventEmitter {
   #resumable; // what an interrupted game left behind
   #guesses = [];
   #guessCount = 0;
-  #blocked = new Map(); // sabotaged player id -> { frame, by }
-  #whispered = new Map(); // player id -> their private clue
+  #played = []; // what was chosen on this leaderboard, in order: { joker, by, and for a trick: aim, victim, trick }
+  #acts = []; // the same, as the show on the TV
+  #act = 0;
+  #hands = new Map(); // player id -> the tricks their Sabotage offers
+  #pranks = new Map(); // victim id -> [{ by, trick }], in order, for the round being played
+  #whispered = new Set(); // who hears the clues of this round
   #hinted = new Set();
+  #faces = []; // the players to choose from in "Who said that?"
+  #votes = new Map(); // player id -> the id of the player they picked
+  #quoted = false; // the guest's words are on screen
+  #allIn = false; // everyone has voted
   #gains = new Map(); // points won and lost this round
   #result = null;
   #leaderboard = [];
@@ -83,7 +111,7 @@ export class Game extends EventEmitter {
     if (!['lobby', 'podium'].includes(this.phase) || this.#present.size === 0) return false;
     for (const player of this.#players.all()) player.score = 0;
     this.#players.save();
-    this.#begin({ number: 0, jokers: [], featured: [], history: [] });
+    this.#begin({ number: 0, jokers: [], featured: [], history: [], unlocked: JOKERS.filter((joker) => this.#settings.jokerRounds[joker] <= 1) });
     this.emit('progress', null);
     return true;
   }
@@ -95,17 +123,22 @@ export class Game extends EventEmitter {
     return true;
   }
 
-  #begin({ number, jokers, featured, history, total = this.#planned }) {
+  #begin({ number, jokers, featured, history, unlocked = [], refillAt = REFILL_FROM, total = this.#planned }) {
     this.#resumable = null;
     this.#total = total;
     this.#held = false;
     this.#jokers = new Map(jokers);
+    this.#unlocked = new Set(unlocked);
+    this.#refillAt = refillAt;
+    this.#lastTwist = number;
     this.#featured = new Set(featured);
     this.#history = history;
     this.#ranks.clear();
     this.#leaderboard = [];
     this.#result = null;
     this.#queue = [];
+    this.#played = [];
+    this.#hands.clear();
     this.#requested = number;
     this.round = null;
     this.number = number;
@@ -142,6 +175,7 @@ export class Game extends EventEmitter {
     this.paused = false;
     this.#run();
     this.#conclude();
+    this.#countVotes();
     this.#goIfReady();
     this.#changed();
   }
@@ -153,6 +187,7 @@ export class Game extends EventEmitter {
     if (this.#held) return this.release();
     if (this.phase === 'playing') return this.#reveal();
     if (this.phase === 'leaderboard') return this.#advance();
+    if (this.phase === 'show') this.#act = this.#acts.length; // the whole show, not one act
     if (!this.#timer) return;
     const { action, handle } = this.#timer;
     clearTimeout(handle);
@@ -164,7 +199,7 @@ export class Game extends EventEmitter {
     if (['lobby', 'podium'].includes(this.phase)) return;
     this.paused = false;
     this.#held = false;
-    if (this.phase === 'playing') this.#score(); // whoever has found it keeps their points
+    if (this.phase === 'playing' && !this.#isVote) this.#score(); // whoever has found it keeps their points
     this.#podium();
   }
 
@@ -221,6 +256,7 @@ export class Game extends EventEmitter {
   // A phone came or went. Someone who left must not hold up the table.
   connectionsChanged() {
     this.#changed();
+    this.#countVotes();
     this.#goIfReady();
   }
 
@@ -235,21 +271,24 @@ export class Game extends EventEmitter {
   guess(id, text) {
     const refusal = this.#whyNoGuess(id);
     if (refusal) return refusal;
-    const clean = typeof text === 'string' ? [...text.replace(/\s+/g, ' ').trim()].slice(0, MAX_GUESS).join('') : '';
-    if (!clean) return 'Type a guess first.';
+    const tricks = this.#tricksOn(id);
+    const typed = typeof text === 'string' ? [...text.replace(/\s+/g, ' ').trim()].slice(0, tricks.includes('mouse') ? 2 * MAX_GUESS : MAX_GUESS).join('') : '';
+    if (!typed) return 'Type a guess first.';
+    if (tricks.includes('emoji') && !isOnlyEmoji(typed)) return 'Emojis only this round!';
 
-    const decoy = id === this.round.subjectId;
     const guess = {
       id: (this.#guessCount += 1),
       playerId: id,
-      text: clean,
+      typed,
+      text: garble(tricks, typed), // what flies, and what counts
+      tricks,
+      cost: 0,
       frame: this.frame,
       sentAt: Date.now(),
       verdict: null,
-      decoy,
-      // Every guess flies at once, right or wrong. These two wait for the judge, because
-      // they may name the answer without counting as right.
-      shown: !decoy && !this.#mustSpeakFrench(id),
+      // Every guess flies at once, right or wrong. Someone who must answer in one language waits
+      // for the judge, because their words may name the answer without counting as right.
+      shown: !this.#language(id),
       popped: false,
     };
     this.#guesses.push(guess);
@@ -258,36 +297,68 @@ export class Game extends EventEmitter {
     return null;
   }
 
-  double(id) {
-    if (!['waiting', 'intro', 'leaderboard'].includes(this.phase)) return 'Double is for between rounds.';
-    if (this.phase === 'leaderboard' && this.#isLastRound) return 'That was the last round.';
-    if (this.#jokersOf(id).double !== 'available') return 'You have already played your Double.';
-    this.#jokersOf(id).double = 'armed';
+  // In "Who said that?", everyone picks one of the faces and may change their mind until the end.
+  // The guest it is about votes too, so that nobody notices: that vote never counts.
+  vote(id, faceId) {
+    if (this.phase !== 'playing' || !this.#isVote) return 'There is nothing to vote for right now.';
+    if (this.paused) return 'The game is paused.';
+    if (id === faceId) return 'You cannot pick yourself.';
+    if (!this.#faces.some((face) => face.id === faceId)) return 'Pick one of the faces.';
+    this.#votes.set(id, faceId);
     this.#changed();
+    this.#countVotes();
     return null;
+  }
+
+  // Jokers are chosen on the leaderboard, one each, before tapping Ready, and count for the next round.
+  // What everyone has done stays secret until the show that follows.
+  double(id) {
+    return this.#whyNoJoker(id, 'double') ?? this.#playJoker({ joker: 'double', by: id });
   }
 
   whisper(id) {
-    if (this.phase !== 'playing' || this.#closing || this.paused) return 'Wait for the next picture.';
-    if (id === this.round.subjectId) return 'You are the answer. No clue needed!';
-    if (this.#jokersOf(id).whisper !== 'available') return 'You have already played your Whisper.';
-    this.#jokersOf(id).whisper = 'used';
-    this.#whispered.set(id, this.round.whispers[this.frame]);
+    return this.#whyNoJoker(id, 'whisper') ?? this.#playJoker({ joker: 'whisper', by: id });
+  }
+
+  sabotage(id, targetId, trick) {
+    const refusal = this.#whyNoJoker(id, 'sabotage');
+    if (refusal) return refusal;
+    if (trick === 'shield') return this.#playJoker({ joker: 'sabotage', by: id, trick });
+    if (targetId === id || !this.#present.has(targetId)) return 'Pick someone who is playing.';
+    if (!this.#handOf(id).includes(trick)) return 'Pick a trick first.';
+    const earlier = this.#played.filter(({ aim }) => aim === targetId);
+    if (earlier.length >= MOST_PRANKS) return `${this.#name(targetId)} has suffered enough. Pick someone else.`;
+    if (earlier.some((one) => one.trick === trick)) return `Someone has already played this on ${this.#name(targetId)}. Pick another trick.`;
+    // A shield sends back whatever comes after it. Its owner knows, and nobody else.
+    const bounces = this.#played.some(({ by, trick: other }) => by === targetId && other === 'shield');
+    return this.#playJoker({ joker: 'sabotage', by: id, aim: targetId, victim: bounces ? id : targetId, trick });
+  }
+
+  #playJoker(played) {
+    this.#jokersOf(played.by)[played.joker] = 'armed';
+    this.#played.push(played);
     this.#changed();
     return null;
   }
 
-  sabotage(id, targetId) {
-    if (this.phase !== 'playing' || this.#closing || this.paused) return 'Wait for the next picture.';
-    if (this.#jokersOf(id).sabotage !== 'available') return 'You have already played your Sabotage.';
-    if (this.frame === this.#lastFrame) return 'Too late: there is no picture left to block.';
-    if (targetId === id || !this.#present.has(targetId)) return 'Pick someone who is playing.';
-    if (this.#blocked.get(targetId)?.frame === this.frame + 1) return 'Someone was faster. Pick another victim.';
-    this.#jokersOf(id).sabotage = 'used';
-    this.#blocked.set(targetId, { frame: this.frame + 1, by: id });
-    this.#moment('sabotage', { by: this.#name(id), target: this.#name(targetId) });
-    this.#changed();
+  #whyNoJoker(id, joker) {
+    if (!this.#unlocked.has(joker)) return 'This joker has not arrived yet.';
+    if (this.paused) return 'The game is paused.';
+    if (this.phase !== 'leaderboard' || this.#isLastRound) return 'Jokers are played on the leaderboard, before a round.';
+    if (this.#ready.has(id)) return 'You are ready: too late for a joker.';
+    if (this.#played.some(({ by }) => by === id)) return 'One joker per round. Keep the others!';
+    if (joker !== 'double' && this.#queue[0].subjectId) return 'The next round is “Who said that?”. Keep it for a round with pictures.';
+    if (this.#jokersOf(id)[joker] !== 'available') return 'You have already played this joker.';
     return null;
+  }
+
+  #handOf(id) {
+    if (!this.#hands.has(id)) this.#hands.set(id, Object.keys(SABOTAGES).map((trick) => [this.#random(), trick]).sort(([a], [b]) => a - b).slice(0, HAND).map(([, trick]) => trick));
+    return this.#hands.get(id);
+  }
+
+  #tricksOn(id) {
+    return (this.#pranks.get(id) ?? []).map(({ trick }) => trick);
   }
 
   // ---- What each screen may know. Nothing here reveals the answer before the reveal.
@@ -305,14 +376,19 @@ export class Game extends EventEmitter {
       remaining: this.#left(),
       duration: this.#timer?.duration ?? 0,
       painted: this.#queue[0]?.pictures.filter(Boolean).length ?? 0,
+      toPaint: this.#queue[0]?.pictures.length ?? 0,
       players: this.#standings().map((player) => this.#card(player)),
     };
     if (phase === 'lobby' && this.#resumable) view.resumeAt = this.#resumable.number + 1;
     if (phase === 'intro') Object.assign(view, { category: this.#category, twist });
-    if (phase === 'playing') {
+    if (phase === 'gift') view.gift = this.#gift;
+    if (phase === 'show') Object.assign(view, { act: { number: this.#act, ...this.#acts[this.#act] }, leaderboard: this.#leaderboard });
+    if (phase === 'playing' && this.#isVote) Object.assign(view, { category: this.#category, picture: round.pictures[0], vote: this.#voteView });
+    if (phase === 'playing' && !this.#isVote) {
       Object.assign(view, {
         category: this.#category,
         twist,
+        review: round.review?.[this.frame] ?? null,
         frame: this.frame,
         frames: this.#settings.values.length,
         picture: round.pictures[this.frame],
@@ -325,9 +401,9 @@ export class Game extends EventEmitter {
           playerId: guess.playerId,
           name: this.#name(guess.playerId),
           text: guess.text,
+          pranks: guess.tricks.map((trick) => SABOTAGES[trick].icon).join(''),
           popped: guess.popped, // nothing here says who is right until the wrong ones have popped
         })),
-        blocked: [...this.#blocked].filter(([, { frame }]) => frame === this.frame).map(([id]) => id),
       });
     }
     if (phase === 'reveal') view.result = this.#result;
@@ -355,38 +431,55 @@ export class Game extends EventEmitter {
       player: { id, name: player.name, score: player.score, avatar: player.avatar },
       rank: standings.filter(({ score }) => score > player.score).length + 1, // equal scores share a rank
       playing: standings.length,
-      jokers: { ...this.#jokersOf(id) },
+      jokers: Object.fromEntries(JOKERS.filter((joker) => this.#unlocked.has(joker)).map((joker) => [joker, this.#jokersOf(id)[joker]])),
     };
     const { round } = this;
+    const pranks = ['intro', 'playing'].includes(this.phase) ? this.#pranks.get(id) ?? [] : [];
+    view.pranks = pranks.map(({ by, trick }) => ({ id: trick, by: this.#name(by), own: by === id, ...SABOTAGES[trick] }));
+    if (this.phase === 'leaderboard' && !this.#isLastRound) {
+      view.nextIsVote = Boolean(this.#queue[0].subjectId); // only Double works there
+      if (this.#unlocked.has('sabotage')) {
+        view.hand = this.#handOf(id);
+        view.shielded = this.#played.some(({ by, trick }) => by === id && trick === 'shield');
+        view.targets = standings.filter((other) => other.id !== id).map((other) => ({ id: other.id, name: other.name }));
+      }
+    }
+    if (this.phase === 'gift') view.gift = { joker: this.#gift.joker, mine: !this.#gift.joker && this.#gift.players.some((player) => player.id === id), names: this.#gift.players.map(({ name }) => name) };
     if (this.phase === 'intro' || this.phase === 'playing') {
       view.category = this.#category;
       view.twist = round.twist && { id: round.twist, ...TWISTS[round.twist] };
       view.subject = round.subjectId === id;
       view.hint = this.#hinted.has(id) ? round.hint : null;
-      view.french = this.#mustSpeakFrench(id);
+      view.language = this.#isVote ? null : this.#language(id);
     }
-    if (this.phase === 'playing') {
+    if (this.phase === 'playing' && this.#isVote) view.vote = { ...this.#voteView, mine: this.#votes.get(id) ?? null };
+    if (this.phase === 'playing' && !this.#isVote) {
       const mine = this.#guesses.filter((guess) => guess.playerId === id);
       const latest = mine.at(-1);
-      const block = this.#blocked.get(id);
       Object.assign(view, {
         frame: this.frame,
         frames: this.#settings.values.length,
         value: this.#value(this.frame),
         nextValue: this.frame < this.#lastFrame ? this.#value(this.frame + 1) : null,
-        subjectShare: view.subject ? this.#subjectShare(this.frame) : null,
         refusal: this.#whyNoGuess(id),
-        guess: latest && { text: latest.text, verdict: latest.popped || latest.decoy || UNUSED.has(latest.verdict) ? latest.verdict : null, current: latest.frame === this.frame },
+        guess: latest && { text: latest.text, verdict: latest.popped || UNUSED.has(latest.verdict) ? latest.verdict : null, cost: latest.cost, current: latest.frame === this.frame },
         closing: this.#closing,
-        whisper: this.#whispered.get(id) ?? null,
-        sabotagedBy: block?.frame === this.frame ? this.#name(block.by) : null,
-        targets: standings.filter((other) => other.id !== id).map((other) => ({ id: other.id, name: other.name })),
+        whisper: this.#whispered.has(id) ? round.whispers[this.frame] : null,
       });
     }
     if (this.phase === 'reveal') {
-      const { answer, winner, finders, funniest, silliest, subject } = this.#result;
-      const prize = winner?.id === id ? 'first' : finders.some((finder) => finder.id === id) ? 'right' : funniest?.id === id ? 'funniest' : silliest?.id === id ? 'silliest' : null;
-      view.result = { answer, winner: winner?.name ?? null, prize, text: { funniest, silliest }[prize]?.text ?? null, subject: subject?.id === id, gain: this.#gains.get(id) ?? 0 };
+      const { answer, winner, finders, funniest, silly, subject, vote } = this.#result;
+      const prize = winner?.id === id ? 'first' : finders.some((finder) => finder.id === id) ? 'right' : funniest?.id === id ? 'funniest' : null;
+      view.result = {
+        answer, prize,
+        winner: winner?.name ?? null,
+        text: prize === 'funniest' ? funniest.text : null,
+        silly: silly.filter((guess) => guess.id === id).map(({ text }) => text),
+        subject: subject?.id === id,
+        fooled: subject?.fooled ?? null,
+        vote: vote ? { quote: vote.quote, voted: vote.votes.some((one) => one.id === id) } : null,
+        gain: this.#gains.get(id) ?? 0,
+      };
     }
     if (this.phase === 'leaderboard') Object.assign(view, { ready: this.#ready.has(id), final: this.#isLastRound });
     return view;
@@ -408,14 +501,9 @@ export class Game extends EventEmitter {
     const subject = number === 1 ? null : this.#pickSubject(number);
     if (subject) this.#featured.add(subject.id);
     const { twistEvery } = this.#settings;
-    const context = {
-      subject,
-      final: number === this.#total,
-      twist: twistEvery > 0 && number > 1 && number % twistEvery === 0,
-      history: this.#history,
-      others: subject ? this.#players.all().filter(({ id }) => id !== subject.id).map(({ name }) => name) : [],
-      players: this.#standings().length,
-    };
+    const twist = !subject && twistEvery > 0 && number > 1 && number - this.#lastTwist >= twistEvery;
+    if (twist) this.#lastTwist = number;
+    const context = { subject, twist, final: number === this.#total, history: this.#history };
     const round = this.#supply.prepare(number, context, () => {
       // A saved round took the place of this guest's round: they are still owed one.
       if (subject && !round.subjectId) this.#featured.delete(subject.id);
@@ -426,7 +514,7 @@ export class Game extends EventEmitter {
 
   // Everyone who has answered the questions gets one round, spread over what is left of the game.
   #pickSubject(number) {
-    const waiting = this.#standings().filter(({ id, interview }) => interview?.done && !this.#featured.has(id));
+    const waiting = this.#standings().filter((player) => hasAnswered(player) && !this.#featured.has(player.id));
     const roundsLeft = this.#total - number + 1;
     if (this.#random() >= waiting.length / roundsLeft) return null;
     return waiting[Math.floor(this.#random() * waiting.length)];
@@ -442,12 +530,70 @@ export class Game extends EventEmitter {
 
   #advance() {
     if (this.#isLastRound) return this.#podium();
+    if (this.phase === 'leaderboard' && this.#played.length) return this.#openShow();
     const next = this.#queue[0];
-    if (!this.#held && next.answer && next.pictures[0] && next.pictures[1]) return this.#intro();
+    if (!this.#held && next.answer && next.pictures.slice(0, 2).every(Boolean)) return this.#intro();
     if (this.phase !== 'waiting') {
       this.phase = 'waiting';
       this.#moment('waiting', { number: this.number + 1 });
     }
+    this.#changed();
+  }
+
+  // What Santa brings before the leaderboard: a new joker for everyone, explained as it arrives,
+  // or from time to time their old ones back for the lowest scores.
+  #nextGift() {
+    const next = this.number + 1;
+    const joker = JOKERS.find((one) => !this.#unlocked.has(one));
+    // Whisper and Sabotage arrive before a round in which they can be played.
+    if (joker && next >= this.#settings.jokerRounds[joker] && (joker === 'double' || !this.#queue[0].subjectId)) return { joker, players: [] };
+    if (next < this.#refillAt) return null;
+    const standings = this.#standings();
+    const lowest = standings.slice(-Math.max(2, Math.ceil(standings.length / 4)));
+    const players = lowest.filter(({ id, score }) => score < standings[0].score && JOKERS.some((one) => this.#jokersOf(id)[one] === 'used'));
+    return players.length ? { joker: null, players: players.map((player) => this.#card(player)) } : null;
+  }
+
+  #give(gift) {
+    this.#gift = gift;
+    if (gift.joker) this.#unlocked.add(gift.joker);
+    else this.#refillAt = this.number + 1 + REFILL_EVERY;
+    for (const { id } of gift.players) {
+      const jokers = this.#jokersOf(id);
+      if (jokers.sabotage === 'used') this.#hands.delete(id); // new tricks to choose from
+      for (const joker of JOKERS) if (jokers[joker] === 'used') jokers[joker] = 'available';
+    }
+    this.#saveProgress();
+    this.phase = 'gift';
+    this.#moment('gift', { joker: gift.joker, names: gift.players.map(({ name }) => name) });
+    this.#after(this.#settings.giftMs, () => this.#showLeaderboard());
+    this.#changed();
+  }
+
+  // Everyone sees and hears who has played what on whom, one act after the other: first those who
+  // have helped themselves, then the tricks in the order they were played, because it matters.
+  #openShow() {
+    const card = (id) => this.#card(this.#players.get(id));
+    const together = (joker) => {
+      const players = this.#played.filter((one) => one.joker === joker).map(({ by }) => card(by));
+      return players.length ? [{ joker, players }] : [];
+    };
+    const tricks = this.#played.filter(({ trick }) => trick).map(({ by, aim, victim, trick }) => (trick === 'shield'
+      ? { joker: 'shield', players: [card(by)], ...SHIELD }
+      : { joker: 'trick', trick, by: card(by), aim: card(aim), bounced: victim !== aim, ...SABOTAGES[trick] }));
+    this.#acts = [...together('double'), ...together('whisper'), ...tricks];
+    this.#act = -1;
+    this.phase = 'show';
+    this.#nextAct();
+  }
+
+  #nextAct() {
+    this.#act += 1;
+    const act = this.#acts[this.#act];
+    if (!act) return this.#advance();
+    const spoken = this.#act < SPOKEN;
+    if (spoken) this.#moment('act', act);
+    this.#after(this.#settings.actMs * (spoken ? act.bounced ? 1.6 : 1 : 0.6), () => this.#nextAct());
     this.#changed();
   }
 
@@ -456,28 +602,118 @@ export class Game extends EventEmitter {
     this.number += 1;
     this.#fill();
     this.#guesses = [];
-    this.#blocked.clear();
     this.#whispered.clear();
+    this.#pranks.clear();
+    this.#useJokers();
     this.#hinted.clear();
     this.#gains.clear();
     this.#result = null;
     this.#drying = false;
     this.#closing = false;
+    this.#faces = this.#isVote ? this.#drawFaces() : [];
+    this.#votes.clear();
+    this.#quoted = false;
+    this.#allIn = false;
     this.phase = 'intro';
     this.#moment('intro', { number: this.number, final: this.#isLastRound, twist: TWISTS[this.round.twist], category: this.#category });
-    this.#after((this.round.twist ? this.#settings.twistMs : this.#settings.introMs) + (this.round.subjectId ? FACES_MS : 0), () => this.#play());
+    this.#after((this.round.twist ? this.#settings.twistMs : this.#settings.introMs) + (this.#isVote ? LOOK_AROUND_MS : 0), () => (this.#isVote ? this.#openVote() : this.#play()));
     this.#changed();
+  }
+
+  // A Double stays armed until the round is over and its points are given.
+  #useJokers() {
+    for (const { joker, by, victim, trick } of this.#played) {
+      if (joker !== 'double') this.#jokersOf(by)[joker] = 'used';
+      if (joker === 'whisper') this.#whispered.add(by);
+      if (victim) this.#pranks.set(victim, [...this.#pranks.get(victim) ?? [], { by, trick }]);
+    }
+    this.#played = [];
   }
 
   // Everyone may know that the round is about a player, but never which one.
   get #category() {
-    return announce(this.round.subjectId ? 'player' : this.round.category);
+    return announce(this.#isVote ? 'player' : this.round.category);
   }
+
+  // ---- "Who said that?"
+
+  get #isVote() {
+    return Boolean(this.round?.subjectId);
+  }
+
+  // The guest and a few others, by name: neither the choice nor the order may give anything away.
+  #drawFaces() {
+    const others = this.#standings().filter(({ id }) => id !== this.round.subjectId);
+    const mixed = others.map((player) => [this.#random(), player]).sort(([a], [b]) => a - b).map(([, player]) => player);
+    const drawn = mixed.sort((a, b) => this.#isConnected(b.id) - this.#isConnected(a.id)).slice(0, FACES - 1);
+    return [this.#players.get(this.round.subjectId), ...drawn].map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  get #voteView() {
+    return { question: this.round.question, quote: this.#quoted ? this.round.quote : null, faces: this.#faces };
+  }
+
+  #openVote() {
+    this.phase = 'playing';
+    this.frame = 0;
+    const total = this.#settings.voteMs;
+    const tail = Math.round(total * (1 - QUOTE_FROM));
+    this.#moment('question', { question: this.round.question });
+    this.#after(total - tail, () => {
+      this.#quote();
+      this.#after(tail, () => this.#reveal(), { total });
+      this.#changed();
+    }, { tail, total });
+    this.#changed();
+  }
+
+  #quote() {
+    if (this.#quoted) return;
+    this.#quoted = true;
+    this.#moment('quote', { quote: this.round.quote });
+  }
+
+  // No need to wait once everyone has picked, except for a last look at the guest's words.
+  #countVotes() {
+    if (this.phase !== 'playing' || !this.#isVote || this.paused || this.#allIn) return;
+    const voters = this.#here().filter(({ id }) => id !== this.round.subjectId);
+    if (!voters.length || !voters.every(({ id }) => this.#votes.has(id))) return;
+    this.#allIn = true;
+    const last = Math.min(this.#left(), this.#quoted ? 2000 : 5000);
+    this.#quote();
+    this.#after(last, () => this.#reveal());
+    this.#changed();
+  }
+
+  #scoreVote() {
+    const { answer, subjectId, pictures, question, quote } = this.round;
+    const double = this.#isLastRound ? 2 : 1;
+    const votes = [...this.#votes].filter(([id]) => id !== subjectId).map(([id, vote]) => ({ id, vote }));
+    const right = votes.filter(({ vote }) => vote === subjectId);
+    const fooled = votes.length - right.length;
+    const points = Math.min(MOST_FOOLED, fooled * FOOLED) * double;
+    this.#award(subjectId, points);
+    const result = {
+      answer,
+      picture: pictures[0],
+      vote: { question, quote, faces: this.#faces, votes },
+      finders: right.map(({ id }) => ({ id, name: this.#name(id), points: this.#win(id, RIGHT_VOTE * double) })),
+      winner: null,
+      funniest: null,
+      silly: [],
+      subject: { id: subjectId, name: this.#name(subjectId), points, fooled },
+    };
+    this.#remember({ solvedOnPicture: null, foundBy: right.length, players: votes.length, wrongGuesses: fooled });
+    this.#jokers = new Map(this.#jokersAfterRound());
+    return result;
+  }
+
+  // ---- Guessing
 
   #play() {
     this.phase = 'playing';
     // The two lowest scores get a hint, once there is a real gap to close.
-    const standings = this.#standings().filter(({ id }) => id !== this.round.subjectId);
+    const standings = this.#standings();
     const lead = standings[0]?.score ?? 0;
     if (standings.length >= 4) {
       for (const player of standings.slice(-2)) if (player.score < lead) this.#hinted.add(player.id);
@@ -492,7 +728,7 @@ export class Game extends EventEmitter {
     const total = this.#settings.pictureMs * (this.round.twist === 'fast' ? FAST : 1);
     const tail = Math.round(total * (1 - POP_FROM));
     this.#after(total - tail, () => this.#popOldest(tail, total), { tail, total });
-    this.#moment('picture', { frame, value: this.#value(frame) });
+    this.#moment('picture', { frame, review: this.round.review?.[frame] ?? null });
     this.#changed();
   }
 
@@ -510,9 +746,10 @@ export class Game extends EventEmitter {
 
   #pop(guess) {
     guess.popped = true;
+    if (guess.tricks.includes('bomb')) guess.cost = -this.#award(guess.playerId, -this.#worth(guess));
     if (guess.verdict === 'warm' && this.round.twist === 'warmth') this.#award(guess.playerId, WARM_GIFT);
     // The host teases every miss alike, or the voice would give near misses away.
-    if (guess.shown) this.#moment('miss', { name: this.#name(guess.playerId), text: guess.text });
+    this.#moment('miss', { name: this.#name(guess.playerId), text: guess.text });
   }
 
   #endFrame() {
@@ -530,7 +767,7 @@ export class Game extends EventEmitter {
   // If there are none, the next picture comes.
   #conclude() {
     if (this.paused || this.phase !== 'playing' || !this.#closing || this.#drying) return;
-    if (this.#guesses.some(({ decoy, verdict }) => !decoy && verdict === null)) return;
+    if (this.#guesses.some(({ verdict }) => verdict === null)) return;
     for (const guess of this.#guesses) if (WRONG.has(guess.verdict) && !guess.popped) this.#pop(guess);
     if (this.#finds.length || this.frame === this.#lastFrame) return this.#reveal();
     if (this.round.pictures[this.frame + 1]) return this.#show(this.frame + 1);
@@ -542,121 +779,117 @@ export class Game extends EventEmitter {
     const { round } = this;
     let verdict;
     try {
-      verdict = await this.#judge({ round, text: guess.text, frenchOnly: this.#mustSpeakFrench(guess.playerId) });
+      verdict = await this.#judge({ round, text: guess.text, tricks: guess.tricks, language: this.#language(guess.playerId) });
     } catch (error) {
       console.error('The judge failed:', error.message);
       verdict = 'void';
     }
     if (round !== this.round || this.phase !== 'playing' || guess.verdict !== null) return;
 
-    if (guess.decoy) verdict = verdict === 'correct' || verdict === 'french' ? 'tooTrue' : 'decoy';
     guess.verdict = verdict;
     // A guess that may be the answer but does not count must not stay on the TV, and must not pop
-    // either: that would tell everyone it is wrong. A decoy judged too late is dropped.
-    guess.shown = !UNUSED.has(verdict) && !(guess.decoy && guess.frame !== this.frame);
+    // either: that would tell everyone it is wrong.
+    guess.shown = !UNUSED.has(verdict);
     this.#conclude();
     this.#changed();
   }
 
   #reveal() {
-    this.#result = this.#score();
+    const isVote = this.#isVote;
+    this.#result = isVote ? this.#scoreVote() : this.#score();
     this.#fill();
     this.phase = 'reveal';
-    this.#moment('reveal', this.#result);
-    this.#after(this.#settings.revealMs, () => this.#showLeaderboard());
-    this.#callJury();
+    this.#moment(isVote ? 'unmask' : 'reveal', this.#result);
+    this.#after(this.#settings.revealMs, () => this.#afterReveal());
+    if (!isVote) this.#callJury();
     this.#changed();
   }
 
-  // Hands out the points for finding the answer. The first right guess to arrive counts as
-  // first, even if a later one was judged sooner.
+  // Hands out the points for finding the answer: the same for everyone who found it on this
+  // picture. The first right guess to arrive is named first, even if a later one was judged sooner.
   #score() {
     const { round } = this;
-    const { subjectId } = round;
     const finds = this.#finds;
     const [first] = finds;
     const result = {
       answer: round.answer,
       picture: round.pictures[4] ?? round.pictures.findLast(Boolean),
+      vote: null,
       finders: finds.map((guess) => {
-        let points = this.#value(guess.frame);
-        if (guess !== first && round.twist !== 'generous') points /= 2;
-        if (this.#whispered.has(guess.playerId)) points /= 2;
-        return { id: guess.playerId, name: this.#name(guess.playerId), guessId: guess.id, frame: guess.frame, points: this.#win(guess.playerId, points) };
+        const thief = this.#pranks.get(guess.playerId)?.find(({ trick }) => trick === 'thief')?.by;
+        const share = this.#worth(guess) / (thief ? 2 : 1);
+        if (thief && thief !== guess.playerId) this.#award(thief, share);
+        return { id: guess.playerId, name: this.#name(guess.playerId), guessId: guess.id, frame: guess.frame, points: this.#win(guess.playerId, share), thief: thief ? this.#name(thief) : null };
       }),
       winner: null,
       funniest: null,
-      silliest: null,
-      subject: subjectId ? { id: subjectId, name: this.#name(subjectId), points: 0 } : null,
+      silly: [],
+      subject: null,
     };
-    if (first) {
-      result.winner = { ...result.finders[0], text: first.text };
-      if (subjectId) {
-        result.subject.points = this.#subjectShare(first.frame);
-        this.#award(subjectId, result.subject.points);
-      }
-    }
-    this.#history.push({
-      answer: round.answer,
-      category: round.category,
-      guest: Boolean(subjectId),
+    if (first) result.winner = { ...result.finders[0], text: first.text };
+    this.#remember({
       solvedOnPicture: first ? first.frame + 1 : null,
       foundBy: finds.length,
-      players: this.#standings().filter(({ id }) => id !== subjectId).length,
+      players: this.#standings().length,
       wrongGuesses: this.#guesses.filter(({ verdict }) => verdict === 'wrong').length,
     });
-    this.#players.save();
-    this.emit('progress', { number: this.number, total: this.#total, jokers: this.#jokersAfterRound(), featured: this.#playedGuests(), history: this.#history });
     return result;
   }
 
-  // Who may win funniest or silliest: anyone who has not already won something this round.
-  #contenders() {
-    const { finders, subject } = this.#result;
-    const winners = new Set([...finders.map(({ id }) => id), subject?.id]);
-    return this.#guesses.filter(({ playerId, verdict }) => (verdict === 'wrong' || verdict === 'warm') && !winners.has(playerId));
+  #remember(outcome) {
+    const { answer, category, subjectId, twist, question = null } = this.round;
+    this.#history.push({ answer, category, guest: Boolean(subjectId), ...outcome });
+    this.#players.save();
+    this.#saveProgress();
+    this.emit('played', { round: this.number, of: this.#total, category, answer, question, twist, ...outcome });
   }
 
+  #saveProgress() {
+    this.emit('progress', {
+      number: this.number, total: this.#total, jokers: this.#jokersAfterRound(), featured: this.#playedGuests(), history: this.#history,
+      unlocked: [...this.#unlocked], refillAt: this.#refillAt,
+    });
+  }
+
+  // The jury names the funniest wrong guess, if one is really funny, and every silly one: those
+  // that were not a real try. Without a jury, nobody wins and nobody loses.
   async #callJury() {
     const { round } = this;
     this.#prizesDue = true;
-    const guesses = this.#contenders().map(({ id, text }) => ({ id, text }));
+    const guesses = this.#guesses.filter(({ verdict }) => verdict === 'wrong' || verdict === 'warm').map(({ id, typed }) => ({ id, text: typed }));
     if (!guesses.length) return this.#closeJury();
     try {
-      const ranking = await this.#jury({ answer: round.answer, guesses });
-      if (round === this.round && this.#prizesDue) this.#givePrizes(ranking);
+      const verdict = await this.#jury({ answer: round.answer, category: round.category, guesses });
+      if (round === this.round && this.#prizesDue) this.#settle(verdict);
     } catch (error) {
       console.error('The jury failed:', error.message);
       if (round === this.round) this.#closeJury();
     }
   }
 
-  // When the jury fails or the host skips ahead, chance decides: a promised prize is always given.
   #closeJury() {
-    if (!this.#prizesDue) return;
-    const ids = this.#contenders().map(({ id }) => id).sort(() => this.#random() - 0.5);
-    this.#givePrizes({ funniest: ids, silliest: ids });
+    if (this.#prizesDue) this.#settle({ funniest: [], silly: [] });
   }
 
-  #givePrizes(ranking) {
+  #settle({ funniest, silly }) {
     this.#prizesDue = false;
-    const contenders = this.#contenders();
+    const finders = new Set(this.#result.finders.map(({ id }) => id));
+    const named = (ids) => this.#guesses.filter(({ id }) => ids.includes(id));
+    const prize = (guess, points) => ({ id: guess.playerId, name: this.#name(guess.playerId), text: guess.text, points });
+    const funny = named(funniest).find(({ playerId }) => !finders.has(playerId)); // nobody wins twice in a round
     const value = this.#value(this.frame);
-    const give = (ids, points, taken) => {
-      const guess = ids.map((id) => contenders.find((contender) => contender.id === id)).find((found) => found && found.playerId !== taken);
-      return guess ? { id: guess.playerId, name: this.#name(guess.playerId), text: guess.text, points: this.#win(guess.playerId, points) } : null;
-    };
-    const funniest = give(ranking.funniest, this.round.twist === 'comedy' ? value : value / 4);
-    const silliest = give(ranking.silliest, value / 4, funniest?.id);
-    Object.assign(this.#result, { funniest, silliest });
-    // A Double is spent on the round it was played for, win or lose. The guest who turned out
-    // to be the answer could not have used it, so they keep it for the next round.
+    if (funny) this.#result.funniest = prize(funny, this.#win(funny.playerId, this.round.twist === 'comedy' ? value : value / 4));
+    // A joke is a gamble: it wins if it is the funniest, and costs points if it is only silly.
+    // A victim of sabotage has suffered enough, and their words look silly through no fault of theirs.
+    this.#result.silly = named(silly).filter((guess) => guess !== funny && guess.verdict === 'wrong' && !guess.tricks.length).map((guess) => prize(guess, this.#award(guess.playerId, -COAL)));
+    // A Double is spent on the round it was played for, win or lose.
     this.#jokers = new Map(this.#jokersAfterRound());
     this.#players.save();
-    if (funniest || silliest) this.#moment('prizes', { funniest, silliest });
+    if (funny || this.#result.silly.length) this.#moment('prizes', { funniest: this.#result.funniest, silly: this.#result.silly });
     this.#changed();
   }
 
+  // The guest a vote was about could not have used their Double, so they keep it.
   #jokersAfterRound() {
     return [...this.#jokers].map(([id, jokers]) => [id, { ...jokers, double: jokers.double === 'armed' && id !== this.round.subjectId ? 'used' : jokers.double }]);
   }
@@ -666,8 +899,14 @@ export class Game extends EventEmitter {
     return this.#award(id, this.#jokersOf(id).double === 'armed' ? points * 2 : points);
   }
 
-  #showLeaderboard() {
+  #afterReveal() {
     this.#closeJury();
+    const gift = this.#isLastRound ? null : this.#nextGift();
+    if (gift) this.#give(gift);
+    else this.#showLeaderboard();
+  }
+
+  #showLeaderboard() {
     this.#rank();
     this.phase = 'leaderboard';
     this.#ready.clear();
@@ -708,7 +947,7 @@ export class Game extends EventEmitter {
       rank: index + 1,
       previousRank: this.#ranks.get(player.id) ?? null,
       gain: this.#gains.get(player.id) ?? 0,
-      guessed: this.#guesses.some(({ playerId }) => playerId === player.id),
+      guessed: this.#votes.has(player.id) || this.#guesses.some(({ playerId }) => playerId === player.id),
     }));
     this.#ranks = new Map(this.#leaderboard.map(({ id, rank }) => [id, rank]));
   }
@@ -733,28 +972,34 @@ export class Game extends EventEmitter {
   }
 
   #value(frame) {
-    const jackpot = this.round.twist === 'jackpot' && frame === 0 ? 2 : 1;
+    const { twist } = this.round;
     const final = this.#isLastRound ? 2 : 1;
-    return this.#settings.values[frame] * jackpot * final;
+    if (twist === 'generous') return this.#settings.values[0] * final;
+    return this.#settings.values[frame] * (twist === 'jackpot' && frame === 0 ? 2 : 1) * final;
   }
 
-  // The guest who is the answer earns what the first finder left of the 100 points.
-  #subjectShare(frame) {
-    const final = this.#isLastRound ? 2 : 1;
-    return (100 - this.#settings.values[frame]) * final;
+  // What a right answer would win this player.
+  #worth({ playerId, frame }) {
+    return this.#value(frame) / (this.#whispered.has(playerId) ? 2 : 1);
   }
 
   #whyNoGuess(id) {
-    if (this.phase !== 'playing' || this.#closing) return 'Wait for the next picture.';
+    if (this.phase !== 'playing' || this.#isVote || this.#closing) return 'Wait for the next picture.';
     if (this.paused) return 'The game is paused.';
-    if (this.#blocked.get(id)?.frame === this.frame) return 'You are sabotaged for this picture.';
-    if (this.#guesses.some(({ playerId, frame, verdict }) => playerId === id && frame === this.frame && !UNUSED.has(verdict))) return 'One guess per picture.';
+    const mine = this.#guesses.filter(({ playerId, verdict }) => playerId === id && !UNUSED.has(verdict));
+    if (mine.some(({ frame }) => frame === this.frame)) return 'One guess per picture.';
+    if (mine.length && this.#tricksOn(id).includes('arrow')) return 'You had one arrow, and it has flown.';
     return null;
   }
 
-  #mustSpeakFrench(id) {
-    if (this.round.twist !== 'french') return false;
-    return this.#standings().slice(0, 2).some((player) => player.id === id);
+  // The one language this player must answer in, if any: from a sabotage, or from the French twist.
+  // Two languages take turns, one picture each. Emojis have none.
+  #language(id) {
+    const tricks = this.#tricksOn(id);
+    if (tricks.includes('emoji')) return null;
+    const languages = tricks.map((trick) => SABOTAGES[trick].language).filter(Boolean);
+    if (languages.length) return languages[this.frame % languages.length];
+    return this.round.twist === 'french' && this.#standings().slice(0, 2).some((player) => player.id === id) ? 'French' : null;
   }
 
   // Returns what really changed: a score never goes below zero.

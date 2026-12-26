@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createJudge } from '../server/judge.js';
 
-const croissant = { answer: 'A croissant', category: 'dish', subjectId: null, others: [], accept: { en: ['croissant'], fr: ['croissant'] } };
+const croissant = { answer: 'A croissant', category: 'dish', accept: { en: ['croissant'], fr: ['croissant'], es: ['cruasán'] } };
 const judgeWith = (reply) => createJudge({ model: 'test', ask: async () => reply });
 
 test('a single verdict counts with or without its number', async () => {
@@ -21,9 +21,18 @@ test('several verdicts are matched by number, and a missing one is an error', as
   assert.deepEqual(results.map(({ status }) => status), ['fulfilled', 'rejected']);
 });
 
-test('in a guest round, the name of another guest is wrong even when it looks like a typo', async () => {
-  const round = { answer: 'Alexandra', category: 'player', subjectId: 'a', others: ['Alexandre'], accept: { en: ['Alexandra'], fr: ['Alexandra'] } };
-  const judge = judgeWith('1 correct');
-  assert.equal(await judge({ round, text: 'alexandre' }), 'wrong');
-  assert.equal(await judge({ round, text: 'alexandra' }), 'correct');
+test('with one language only, the answer in another one does not count', async () => {
+  const prompts = [];
+  const judge = createJudge({ model: 'test', ask: async ({ prompt }) => { prompts.push(prompt); return '1 language'; } });
+  assert.equal(await judge({ round: croissant, text: 'cruasan', language: 'Spanish' }), 'correct');
+  assert.equal(await judge({ round: { ...croissant, accept: { en: ['cat'], fr: ['chat'], es: ['gato'] } }, text: 'cat', language: 'Spanish' }), 'language');
+  assert.match(prompts[0], /"cat" \(only in Spanish\)/);
+});
+
+test('the judge is told when a trick has garbled the words', async () => {
+  const prompts = [];
+  const judge = createJudge({ model: 'test', ask: async ({ prompt }) => { prompts.push(prompt); return '1 wrong'; } });
+  await judge({ round: croissant, text: 'cosat', tricks: ['mouse'] });
+  await judge({ round: croissant, text: '🥐', tricks: ['emoji'] });
+  assert.match(prompts.join('\n'), /"cosat" \(garbled\)[\s\S]*"🥐" \(emojis only\)/);
 });
