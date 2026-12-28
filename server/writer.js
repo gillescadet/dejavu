@@ -68,7 +68,7 @@ The answer is one number. Players see up to four paintings, one after the other,
 
 There are two kinds of rounds:
 - "count": a whole number between 2 and 100 that everybody meets in life. Each painting shows another thing that comes in exactly that number, or a little sum: two things side by side whose numbers add up. For the number 12: 1. a dozen eggs would be too easy to begin with, so a full clock face without its figures; 2. a table laid for a famous knightly fellowship; 3. a year of changing seasons on one tree; 4. a box of eggs. The question is simply "Which number?".
-- "year", "measure" or "temperature": one true fact. The paintings do not show the number but slowly tell what it is about, so that players can estimate it better and better. For a year: first the clothes, streets and machines of that time, then the place, then almost the event itself. For a measure: first the world that the thing belongs to, then the thing itself, then something familiar next to it to compare. The question names the unit: "Which year?", "How tall is it, in metres?", "How hot is it, in degrees Celsius?".
+- "year", "measure" or "temperature": one true fact. The paintings do not show the number but slowly tell what it is about, so that players can estimate it better and better. For a year: first the clothes, streets and machines of that time, then the place, then almost the event itself. For a measure: first the world that the thing belongs to, then the thing itself, then something familiar next to it to compare. The question names the unit: "Which year?", "How tall is it, in metres?", "How hot is it, in degrees Celsius?". A temperature is one of everyday life, between 1 and 120 °C, that most adults can guess within ten degrees: never a melting point, nor a star.
 
 Rules:
 - Every clue must work by knowledge, never by counting what is painted, because the artist often paints one too many or too few. A spider means 8 even if a leg is missing. So use only things whose number is known by heart by at least eight people out of ten, from ten to eighty years old: no obscure trivia.
@@ -157,6 +157,8 @@ const line = (text) => text.replace(/\s+/g, ' ').trim();
 
 // Returns write(context) -> the text of a round. `avoid` lists answers already used, `asked` the
 // questions the table has already seen, and `category` is what to write about.
+const HOTTEST = 130; // degrees: beyond, nobody has an idea, and five degrees either way mean nothing
+
 export function createWriter({ ask, model, checker = model }) {
   // Chooses the best answer of all the guests who have not been chosen yet.
   async function writeVote({ guests, asked = [] }) {
@@ -216,7 +218,7 @@ export function createWriter({ ask, model, checker = model }) {
       const reply = await ask({ model, system: NUMBER_SYSTEM, prompt: parts.join('\n\n'), schema: NUMBER_SCHEMA({ type, twist }), timeoutMs: 75_000 });
       const { value } = reply;
       const { wrong, why } = await check([`The answer to a quiz question is: ${reply.answer}`, ...reply.facts]);
-      const isNumber = Number.isFinite(value) && value > 0 && (type !== 'count' && type !== 'year' || Number.isInteger(value));
+      const isNumber = Number.isFinite(value) && value > 0 && (type !== 'count' && type !== 'year' || Number.isInteger(value)) && (type !== 'temperature' || value <= HOTTEST);
       if (!wrong.length && isNumber) {
         return {
           answer: reply.answer, category: 'number', question: line(reply.question), type, value, margin: marginOf({ type, value }), rule: ruleOf({ type, value }),
