@@ -504,6 +504,8 @@ export class Game extends EventEmitter {
       firstOfYear: this.number === this.#newYear && phase !== 'lobby' ? this.#year : null,
       painted: this.#queue[0]?.pictures.filter(Boolean).length ?? 0,
       toPaint: this.#queue[0]?.pictures.length ?? 0,
+      played: this.#history.map(({ kind }) => kind ?? 'pictures'), // the planets already visited
+      midnightDone: this.#midnight.done,
       players: this.#standings().map((player) => this.#card(player)),
     };
     if (phase === 'lobby' && this.#resumable) view.resumeAt = this.#resumable.number + 1;

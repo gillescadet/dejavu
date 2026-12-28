@@ -1,5 +1,7 @@
 // Snow, confetti and balloon shreds, all on one canvas in stage units (1280x720).
-const FESTIVE = ['#E0314B', '#FFD84D', '#0C4A44', '#FFFFFF', '#FF9A3C', '#A9DDF7'];
+const FESTIVE = document.documentElement.dataset.theme === 'christmas'
+  ? ['#E0314B', '#FFD84D', '#0C4A44', '#FFFFFF', '#FF9A3C', '#A9DDF7']
+  : ['#FFD36B', '#FF8CC0', '#8FE4FF', '#FFFFFF', '#FF9A3C', '#B79CFF'];
 const random = (from, to) => from + Math.random() * (to - from);
 
 export class Effects {

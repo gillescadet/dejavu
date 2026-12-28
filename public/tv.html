@@ -4,15 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>Déjà Vu</title>
-<meta name="theme-color" content="#0C4A44">
+<meta name="theme-color" content="#070B2A">
 <link rel="icon" href="/icons/tv-192.png">
 <link rel="apple-touch-icon" href="/icons/tv-180.png">
 <link rel="manifest" href="/tv.webmanifest">
 <link rel="stylesheet" href="/shared/base.css">
 <link rel="stylesheet" href="/tv/tv.css">
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.js"}}</script>
 </head>
 <body>
+<canvas id="sky" aria-hidden="true"></canvas>
 <main class="stage" id="stage">
+  <div id="decor" aria-hidden="true"></div>
 
   <section class="scene lobby" id="lobby">
     <h1>Déjà Vu</h1>
@@ -23,7 +26,7 @@
 
   <section class="scene waiting" id="waiting">
     <div id="paints"></div>
-    <h2 id="waitingTitle">The painter is at work</h2>
+    <h2 id="waitingTitle"></h2>
     <p id="waitingText"></p>
   </section>
 
@@ -38,10 +41,14 @@
 
   <section class="scene intro" id="intro">
     <p class="over" id="introOver"></p>
-    <p class="icon" id="introIcon" aria-hidden="true"></p>
-    <div id="introFaces"></div>
-    <h1 id="introTitle"></h1>
-    <div class="twist" id="introTwist"><span>Twist</span><h2></h2><p></p></div>
+    <div class="arrival">
+      <p class="icon" id="introIcon" aria-hidden="true"></p>
+      <div id="introFaces"></div>
+      <h1 id="introTitle"></h1>
+      <p id="introNote"></p>
+    </div>
+    <div class="glass" id="introRules"><span>How it works</span><p></p></div>
+    <div class="glass twist" id="introTwist"><span>Twist</span><h2></h2><p></p></div>
   </section>
 
   <section class="scene playing" id="playing">
@@ -50,6 +57,7 @@
       <svg id="ring" aria-hidden="true" viewBox="0 0 806 556"></svg>
       <p id="rule"></p>
       <p id="review"></p>
+      <div id="choice" hidden><p><strong id="choiceText"></strong><span id="choiceFaces"></span></p><ol id="options"></ol></div>
       <p id="category"></p>
     </div>
     <div class="status">
@@ -65,43 +73,78 @@
     <h1 id="voteQuestion"></h1>
     <figure><img id="votePicture" alt="What someone here answered"><figcaption id="voteQuote"></figcaption></figure>
     <div id="voteFaces"></div>
-    <div class="track"><div id="voteBar"></div></div>
+    <div class="track"><div class="fill"></div></div>
     <p id="voteResult"></p>
   </section>
 
+  <section class="scene pin" id="pin">
+    <div class="banner glass"><p class="over" id="pinOver"></p><h1 id="pinQuestion"></h1></div>
+    <img id="pinPicture" alt="The place to find on the map">
+    <div class="glass" id="pinStatus"><p id="pinText"></p><div id="pinFaces"></div><div class="track"><div class="fill"></div></div></div>
+  </section>
+
+  <section class="scene fight" id="fight">
+    <p class="over" id="fightOver"></p>
+    <div class="corner glass" id="cornerA"></div>
+    <div id="ringside"><p id="duelIcon" aria-hidden="true"></p><h1 id="duelTitle"></h1><p id="duelText"></p><div id="duelBody"></div><div class="track"><div class="fill"></div></div></div>
+    <div class="corner glass" id="cornerB"></div>
+  </section>
+
+  <section class="scene race" id="race">
+    <div class="banner glass"><h1 id="raceTitle"></h1><p id="raceText"></p></div>
+    <ol class="glass" id="raceOrder"></ol>
+    <p id="raceClock"></p>
+  </section>
+
   <section class="scene win" id="win">
-    <div class="winner">
-      <div class="disc" id="winFace"></div>
-      <svg aria-hidden="true" viewBox="0 0 520 580">
-        <g transform="translate(0 -62)">
-          <path d="M126 244C150 70 300 10 440 90C470 108 474 150 462 180C430 140 400 140 372 156C392 184 396 214 396 244Z" fill="#E0314B"/>
-          <rect x="104" y="214" width="312" height="62" rx="31" fill="#FFFFFF" stroke="#F2D3E0" stroke-width="5"/>
-          <circle cx="460" cy="196" r="38" fill="#FFFFFF" stroke="#F2D3E0" stroke-width="5"/>
-        </g>
-      </svg>
-    </div>
+    <div class="winner" id="winner"><div class="disc" id="winFace"></div></div>
+    <div id="winCrowd"></div>
     <div class="glory">
       <h1 id="winTitle"></h1>
       <p id="winPoints"></p>
       <div id="winOthers"></div>
     </div>
     <figure><img id="winPicture" alt=""><figcaption id="winAnswer"></figcaption></figure>
-    <p id="winExtra"></p>
+    <div class="notes"></div>
     <div class="prizes"></div>
   </section>
 
   <section class="scene nobody" id="nobody">
     <h1 id="nobodyTitle"></h1>
     <figure><img id="nobodyPicture" alt=""><figcaption id="nobodyAnswer"></figcaption></figure>
+    <div class="notes"></div>
     <div class="prizes"></div>
   </section>
 
+  <section class="scene result" id="result">
+    <div class="banner glass"><p class="over" id="resultOver"></p><h1 id="resultTitle"></h1></div>
+    <ol class="glass" id="resultList"></ol>
+  </section>
+
+  <section class="scene midnight" id="midnight">
+    <h2 id="midnightOver"></h2>
+    <h1 id="midnightCount"></h1>
+    <p id="midnightText"></p>
+  </section>
+
   <section class="scene leaderboard" id="leaderboard">
-    <h1 id="boardTitle"></h1>
-    <p id="boardNext"></p>
-    <div id="columns"></div>
-    <ol id="others"></ol>
+    <div id="board">
+      <h1 id="boardTitle"></h1>
+      <div class="glass" id="boardNext"></div>
+      <p id="boardStatus"></p>
+      <div id="columns"></div>
+      <ol id="others"></ol>
+    </div>
+    <h2 id="spinTitle"></h2>
     <div id="show" hidden><h2 id="showTitle"></h2><p id="showText"></p><div id="actors"></div></div>
+  </section>
+
+  <section class="scene awards" id="awards">
+    <p class="over">Before the podium…</p>
+    <div class="medal"><span id="awardFace"></span><b id="awardIcon" aria-hidden="true"></b></div>
+    <h2 id="awardTitle"></h2>
+    <h1 id="awardName"></h1>
+    <p id="awardText"></p>
   </section>
 
   <section class="scene podium" id="podium">
@@ -120,6 +163,8 @@
     <button type="button" id="pause">Pause</button>
     <button type="button" id="skip">Skip</button>
     <button type="button" id="mute">Mute voice</button>
+    <button type="button" id="music">Music off</button>
+    <button type="button" id="toMidnight">Midnight!</button>
     <button type="button" id="finish">End game</button>
     <button type="button" id="reset">Reset</button>
     <button type="button" id="questions">New questions</button>
