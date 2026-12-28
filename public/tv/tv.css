@@ -253,6 +253,7 @@ figcaption { font: 400 40px/1.05 var(--display); }
 .win.on figure { animation: rise .7s .7s backwards; }
 .win figure img { display: block; width: 384px; height: 256px; border: 8px solid #FFFFFF; border-radius: 40px; }
 .win figcaption { position: absolute; left: 24px; bottom: -24px; width: max-content; max-width: 590px; padding: 9px 24px 13px; border-radius: 28px; background: var(--lemon); color: var(--ink-warm); text-shadow: none; }
+:is(#winAnswer, #nobodyAnswer).long { font-size: 27px; }
 
 /* What else was won: near misses, the closest number, whoever chose the answer, a raccoon. */
 .notes { position: absolute; display: flex; gap: 10px; }

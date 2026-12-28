@@ -2,6 +2,7 @@ import { $, calm, celebrate, effects, enter, face, findPlayer, make, plural, sce
 
 // Rounds in which everyone looks at paintings: the guesses that fly as balloons, the four answers
 // on the phones, "Who said that?", and what comes out of them.
+const LONG = 24; // letters: a longer answer is written smaller, to stay on one line
 const LIGHTS_PER_PICTURE = 13;
 const RING = ['#FFD36B', '#FF9A3C', '#FF8CC0', '#8FE4FF'];
 const BALLOONS = ['#FF9EC4', '#A9E8FF', '#FFB066', '#FFDC7A', '#C9B4FF', '#9BF2C5'];
@@ -62,7 +63,7 @@ export function renderGuessing(previous) {
   $('roundText').textContent = `${roundLine()}\n${choice ? 'Four answers' : `Picture ${frame + 1} of ${frames}`}`;
   $('rule').textContent = [twist && `${twist.title}: ${twist.text}`, !twist && category.rule, !twist && picker && `${picker.name} chose the answer`].filter(Boolean).join(' · ');
   $('review').textContent = view.review && !choice ? `★☆☆☆☆  “${view.review}”` : '';
-  const title = `${category.icon} ${category.title}${category.unit ? ` (in ${category.unit})` : ''}`;
+  const title = `${category.icon} ${category.title}${category.unit && !/\bin\b/i.test(category.title) ? ` (in ${category.unit})` : ''}`; // most questions name the unit
   $('category').textContent = title;
   $('category').style.fontSize = `${Math.min(28, 1500 / title.length)}px`;
   renderChoice();
@@ -311,6 +312,7 @@ export async function renderReveal() {
     $('nobodyTitle').textContent = 'Nobody got it!';
     $('nobodyPicture').src = result.picture;
     $('nobodyAnswer').textContent = result.answer;
+    $('nobodyAnswer').classList.toggle('long', result.answer.length > LONG);
     if (animated) await wait(700);
     if (gone()) return;
     sound.nobody();
@@ -402,6 +404,7 @@ function fillWin({ winner, finders, best, picture, answer }, heroes) {
   $('winOthers').classList.toggle('many', others.length > 7);
   $('winPicture').src = picture;
   $('winAnswer').textContent = answer;
+  $('winAnswer').classList.toggle('long', answer.length > LONG);
 }
 
 // Smaller news next to the answer.

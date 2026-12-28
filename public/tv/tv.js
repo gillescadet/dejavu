@@ -344,7 +344,7 @@ function renderIntro() {
   $('introTitle').style.fontSize = `${title.length > 27 ? Math.min(most, 82) * (title.length > 60 ? 0.72 : 1) : Math.min(most, 2000 / title.length)}px`;
   $('introIcon').textContent = category.icon;
   $('introIcon').hidden = isVote || Boolean(fighters);
-  $('introNote').textContent = kind === 'number' ? [category.rule, category.unit && `Answer in ${category.unit}`].filter(Boolean).join(' · ') : kind === 'pick' && picker ? `${picker.name} chose the answer. Shh!` : '';
+  $('introNote').textContent = kind === 'number' ? [category.rule, category.unit && !/\bin\b/i.test(category.title) && `Answer in ${category.unit}`].filter(Boolean).join(' · ') : kind === 'pick' && picker ? `${picker.name} chose the answer. Shh!` : '';
 
   // Every player, whoever has already had a round: the faces must not give anything away.
   const cast = isVote ? players : fighters ?? (picker ? [picker] : []);
