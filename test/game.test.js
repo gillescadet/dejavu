@@ -920,6 +920,7 @@ test('midnight strikes after a round, never during one, and the next round count
   await pass(midnight.countMs + midnight.partyMs);
   assert.equal(game.phase, 'leaderboard');
   assert.equal(score('Léa'), 100);
+  assert.deepEqual([game.tvView().played, game.tvView().midnightDone], [['pictures'], true], 'the TV lights the planets already visited');
   await nextRound();
   assert.ok(game.tvView().firstOfYear);
   await pass(introMs);

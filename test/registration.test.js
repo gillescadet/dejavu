@@ -15,7 +15,7 @@ let dataDir;
 let game;
 
 const offline = async () => { throw new Error('offline in tests'); };
-const start = (port = 0) => startServer({ port, dataDir, address: () => '192.168.1.50', settings: loadSettings({ ADMIN_NAME: 'Gilles' }), ask: offline, paint: offline, speak: voice() });
+const start = (port = 0, env = {}) => startServer({ port, dataDir, address: () => '192.168.1.50', settings: loadSettings({ ADMIN_NAME: 'Gilles', ...env }), ask: offline, paint: offline, speak: voice() });
 // A voice that says nothing, but can be chosen.
 const voice = () => {
   let current = 'one';
@@ -161,6 +161,13 @@ test('files outside the public folder are out of reach', async () => {
     const { status } = await call('GET', url);
     assert.ok(status === 400 || status === 404, `${url} gave ${status}`);
   }
+});
+
+test('every page is told the theme of the party', async () => {
+  for (const page of ['/', '/tv', '/p/anything']) assert.match((await call('GET', page)).text, /<html data-theme="newyear"/, page);
+  await game.close();
+  game = await start(0, { THEME: 'christmas' });
+  assert.match((await call('GET', '/tv')).text, /<html data-theme="christmas"/);
 });
 
 test('a new photo keeps the same code and score', async () => {
