@@ -6,7 +6,7 @@ export function loadSettings(env = process.env) {
     admin: env.ADMIN_NAME || null, // this player gets the host controls on their phone
     rounds: number('ROUNDS', 0), // 0: three per player, decided when the game starts
     pictureMs: number('PICTURE_SECONDS', 15) * 1000,
-    introMs: number('INTRO_SECONDS', 4) * 1000,
+    introMs: number('INTRO_SECONDS', 6) * 1000, // the flight to the next planet takes the first two
     twistMs: number('TWIST_SECONDS', 9) * 1000,
     rulesMs: number('RULES_SECONDS', 9) * 1000, // more, the first time a new kind of round comes up
     voteMs: number('VOTE_SECONDS', 20) * 1000, // "Who said that?"
