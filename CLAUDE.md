@@ -147,6 +147,7 @@ Fonts and the six main colours are in the brief, and the New Year colours in `ba
 - Faces are one parametric SVG (hair back, hair front, hair colour, skin, disc colour). It is the drawn avatar for guests who decline a selfie.
 - Animations switch off under `prefers-reduced-motion`.
 - Laptop and TV pages are a 1280×720 stage scaled to the display (`shared/stage.js`). All layouts are checked with 20 players.
+- On the TV, the strip below y = 652 belongs to the transcript (`#caption`, two lines at most). Nothing to read goes there, in any scene; only the feet of the leaderboard and podium columns do.
 
 ## Still open
 

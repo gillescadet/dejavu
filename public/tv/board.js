@@ -77,7 +77,7 @@ function buildLeaderboard() {
   const each = Math.min(210, (width - gap * (inColumns - 1)) / inColumns);
   const margin = 56 + (width - each * inColumns - gap * (inColumns - 1)) / 2;
   const top = Math.max(1, ...rows.map(({ score, gain }) => Math.max(score, score - gain)));
-  const height = (score) => 172 + 232 * (score / top);
+  const height = (score) => 222 + 196 * (score / top); // the words of the lowest one stay above the transcript
   const left = (rank) => margin + (Math.min(rank, inColumns + 1) - 1) * (each + gap);
   const faceSize = Math.min(128, each * 0.8);
 

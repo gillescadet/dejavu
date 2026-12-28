@@ -360,6 +360,7 @@ function renderIntro() {
   if (fighters) $('introFaces').children[0].after(make('span', 'versus', 'VS'));
 
   $('intro').classList.toggle('busy', isBusy);
+  $('intro').classList.toggle('both', Boolean(rules && twist)); // side by side
   $('introRules').hidden = !rules;
   $('introRules').querySelector('p').textContent = rules ?? '';
   $('introTwist').hidden = !twist;
@@ -368,18 +369,35 @@ function renderIntro() {
     $('introTwist').querySelector('p').textContent = twist.text;
   }
   enter('intro');
+  // Whatever there is to say, it ends above the transcript.
+  const last = $('intro').querySelector('.cards');
+  $('intro').style.transform = '';
+  $('intro').style.transform = `scale(${Math.min(1, 644 / (last.offsetTop + last.offsetHeight))})`;
   setTimeout(() => sound.slam(), 1900);
   if (twist) setTimeout(() => sound.slam(), 3000);
 }
 
 // ---- Voice, captions and messages
 
+const STRIP = 62; // how high the transcript may be: every scene leaves it the bottom of the screen
 let captionTimer;
+function writeCaption(text) {
+  const { style } = $('caption');
+  style.cssText = '';
+  $('caption').textContent = text;
+  for (let size = 21; $('caption').offsetHeight > STRIP && size > 13; size -= 1) style.fontSize = `${size}px`;
+  // A box around two balanced lines is wider than its words.
+  const words = document.createRange();
+  words.selectNodeContents($('caption'));
+  const scale = $('stage').getBoundingClientRect().width / 1280;
+  style.width = `${Math.ceil(words.getBoundingClientRect().width / scale) + 60}px`;
+}
+
 function say({ text, url, rule, quiet }) {
   if (rule && scene === 'waiting') showWaitingText(text);
   else if (quiet) $('caption').classList.remove('on');
   else {
-    $('caption').textContent = text;
+    writeCaption(text);
     $('caption').classList.add('on');
     clearTimeout(captionTimer);
     captionTimer = setTimeout(() => $('caption').classList.remove('on'), Math.max(3500, text.length * 75));
