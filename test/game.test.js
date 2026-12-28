@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import { beforeEach, mock, test } from 'node:test';
 import { Game } from '../server/game.js';
 import { matches } from '../server/match.js';
+import { closest, judgeNumber, marginOf } from '../server/numbers.js';
+import { makePlan } from '../server/plan.js';
+import { KINDS } from '../public/shared/kinds.js';
 import { loadSettings } from '../server/settings.js';
 
 const now = { double: 1, whisper: 1, sabotage: 1 }; // every joker is there from the start, unless a test says otherwise
 const settings = { ...loadSettings({}), rounds: 3, twistEvery: 0, jokerRounds: now };
-const { pictureMs, introMs, revealMs, leaderboardMs, voteMs, giftMs, actMs } = settings;
+const { pictureMs, introMs, revealMs, leaderboardMs, voteMs, giftMs, actMs, rulesMs, choiceMs, pinMs, raceMs, awardMs, midnight } = settings;
 const facesMs = 2500; // a round about a player is introduced for longer
 const popMs = pictureMs * 0.8; // when the first wrong balloon pops
 
@@ -26,17 +29,20 @@ const pass = async (ms) => {
 };
 
 // A table of players named after their ids, with rounds and verdicts under the test's control.
-function table(names, { rounds = {}, overrides = {}, random = () => 0.99, isConnected, saved } = {}) {
+// The kind of each round is the one of `rounds`, or "pictures".
+function table(names, { rounds = {}, overrides = {}, random = () => 0.99, isConnected, saved, plan } = {}) {
   const list = names.map((id) => ({ id, name: id, score: 0, avatar: null, hasSelfie: true }));
   const players = { all: () => list, get: (id) => list.find((player) => player.id === id), save() {} };
   const requests = [];
   const supply = {
     prepare(number, context, onProgress) {
       const round = {
-        answer: 'croissant', category: 'dish', accept: { en: ['croissant'], fr: ['croissant'] }, hint: 'low hint',
-        whispers: ['w1', 'w2', 'w3', 'w4'], twist: null, subjectId: context.subject?.id ?? null,
+        kind: context.kind, pickerId: context.picker?.id ?? null, answer: 'croissant', category: 'dish', accept: { en: ['croissant'], fr: ['croissant'] }, hint: 'low hint',
+        whispers: ['w1', 'w2', 'w3', 'w4'], twist: null, subjectId: context.guests[0]?.id ?? null,
         pictures: ['p1', 'p2', 'p3', 'p4', 'p5'], ...rounds[number],
       };
+      if (round.kind === 'pin') Object.assign(round, { place: { name: 'Rome', lat: 41.9, lon: 12.5, continent: 'Europe' }, pictures: ['p1'] });
+      if (round.kind === 'race') Object.assign(round, { questions: Array.from({ length: 60 }, (_, index) => ({ text: `Q${index}`, options: ['yes', 'no'], right: index % 2 })), pictures: [] });
       if (round.subjectId) Object.assign(round, { answer: round.subjectId, category: 'player', question: 'What would you be arrested for?', quote: 'Stealing cheese', pictures: ['p1'], ...rounds[number] });
       requests.push({ number, context, round, onProgress });
       return round;
@@ -58,13 +64,15 @@ function table(names, { rounds = {}, overrides = {}, random = () => 0.99, isConn
     return { funniest: rank('funny'), silly: rank('silly') };
   };
   const juries = [];
-  const game = new Game({ players, settings: { ...settings, ...overrides }, supply, judge, jury, random, isConnected, saved });
+  const kinds = ({ total }) => Array.from({ length: total }, (_, index) => rounds[index + 1]?.kind ?? (rounds[index + 1]?.subjectId ? 'vote' : 'pictures'));
+  const game = new Game({ players, settings: { ...settings, ...overrides }, supply, judge, jury, random, isConnected, saved, plan: plan ?? kinds });
+  for (const [number, { subjectId }] of Object.entries(rounds)) if (subjectId) players.get(subjectId).stories = { turns: [{}] };
   for (const id of names) game.join(id);
   const score = (id) => players.get(id).score;
   // From wherever the round is to the leaderboard, then on to the next round.
   const toBoard = async () => { while (game.phase !== 'leaderboard') { game.skip(); await flush(); } };
   const nextRound = async () => { for (const id of names) game.ready(id); await pass(leaderboardMs); };
-  return { game, players, requests, slow, score, juries, judged, toBoard, nextRound, async toRound() { game.start(); await pass(introMs + (game.round?.subjectId ? facesMs : 0)); } };
+  return { game, players, requests, slow, score, juries, judged, toBoard, nextRound, async toRound() { game.start(); await pass(introMs + (game.round?.subjectId ? facesMs : 0) + (KINDS[game.round.kind].rules ? rulesMs : 0)); } };
 }
 
 test('a round shows four pictures, then the reveal, then the leaderboard', async () => {
@@ -234,7 +242,10 @@ test('wrong guesses are free, and one the judge could not read may be sent again
   assert.equal(game.tvView().balloons.length, 2, 'it may have been right, so it neither stays nor pops');
   assert.equal(game.guess('Zoé', 'sand'), null);
   await pass(pictureMs);
-  assert.deepEqual(['Léa', 'Tom', 'Zoé'].map(score), [50, 50, 50]);
+  assert.deepEqual(['Léa', 'Tom', 'Zoé'].map(score), [50, 50, 50], 'a near miss is paid at the reveal, so that it does not tell');
+  game.skip();
+  assert.deepEqual(['Léa', 'Tom', 'Zoé'].map(score), [50, 70, 50]);
+  assert.deepEqual(['Léa', 'Tom'].map((id) => game.phoneView(id).result.prize), [null, 'near']);
 });
 
 test('a near miss is private: the TV shows it like a wrong guess', async () => {
@@ -327,8 +338,9 @@ async function mischief(names, tricks, options) {
   const t = table(names, options);
   await t.toRound();
   await t.toBoard();
+  await pass(leaderboardMs); // the ring has stopped, and the phones show the tricks
   for (const [by, trick, target] of tricks) assert.equal(t.game.sabotage(by, target, trick), null, `${by} plays ${trick}`);
-  return { ...t, async play() { await t.nextRound(); t.acts = []; while (t.game.phase === 'show') { t.acts.push(t.game.tvView().act); await pass(actMs * (t.acts.at(-1).bounced ? 1.6 : 1)); } await pass(introMs); return t.acts; } };
+  return { ...t, async play() { for (const id of names) t.game.ready(id); await flush(); t.acts = []; while (t.game.phase === 'show') { t.acts.push(t.game.tvView().act); await pass(actMs * (t.acts.at(-1).bounced ? 1.6 : 1)); } await pass(introMs); return t.acts; } };
 }
 
 test('tricks pile up on a victim in the order they were played', async () => {
@@ -402,19 +414,31 @@ test('a bomb makes wrong answers cost what a right one would win, and a thief ta
   assert.equal(players.all().length, 3);
 });
 
-test('before a vote only Double is of any use, and the others are kept', async () => {
-  const { game, toRound, toBoard } = table(['Léa', 'Tom'], { rounds: { 2: { subjectId: 'Tom' } } });
+test('before "Who said that?" a Whisper removes a wrong name, and only the tricks that make sense are offered', async () => {
+  const { game, players, score, toRound, toBoard, nextRound } = table(['Léa', 'Tom', 'Zoé', 'Max', 'Ana'], { rounds: { 2: { subjectId: 'Tom' } } });
   await toRound();
   await toBoard();
-  assert.match(game.whisper('Léa'), /Keep it/);
-  assert.match(game.sabotage('Léa', 'Tom', 'mouse'), /Keep it/);
-  assert.equal(game.double('Léa'), null);
-  assert.equal(game.phoneView('Léa').nextIsVote, true);
+  await pass(leaderboardMs);
+  assert.deepEqual(game.phoneView('Léa').hand, ['bomb', 'thief', 'bat']);
+  assert.equal(game.sabotage('Zoé', 'Max', 'mouse'), 'Pick a trick first.');
+  assert.equal(game.sabotage('Zoé', 'Max', 'bomb'), null);
+  assert.equal(game.whisper('Léa'), null);
+  await nextRound();
+  for (let i = 0; i < 9 && game.phase !== 'playing'; i += 1) { game.skip(); await flush(); }
+  const { removed, faces } = game.phoneView('Léa').vote;
+  assert.ok(faces.some(({ id }) => id === removed) && !['Tom', 'Léa'].includes(removed));
+  assert.equal(game.phoneView('Max').vote.removed, null);
+  assert.match(game.vote('Léa', removed), /not them/);
+  players.get('Max').score = 80;
+  game.vote('Léa', 'Tom');
+  game.vote('Max', faces.find(({ id }) => id !== 'Tom' && id !== 'Max').id);
+  await pass(voteMs);
+  assert.deepEqual([score('Léa'), score('Max')], [25, 30], 'half with a Whisper, and a bomb costs what a right vote wins');
 });
 
-test('every other round everyone but the top three gets the used jokers back, but never before a vote', async () => {
+test('every other round everyone but the top three gets the used jokers back, but never before a fight', async () => {
   const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
-  const { game, players, toRound, toBoard, nextRound } = table(names, { overrides: { rounds: 12 }, rounds: { 7: { subjectId: 'A' } } });
+  const { game, players, toRound, toBoard, nextRound } = table(names, { overrides: { rounds: 12 }, rounds: { 7: { kind: 'fight' } } });
   const gifts = [];
   game.on('moment', ({ type, names: lucky }) => { if (type === 'gift') gifts.push([game.number + 1, lucky.join('')]); });
   await toRound();
@@ -430,7 +454,7 @@ test('every other round everyone but the top three gets the used jokers back, bu
 
 test('jokers arrive one at a time, and the lowest scores get theirs back later', async () => {
   const names = ['A', 'B', 'C', 'D', 'E'];
-  const { game, players, toRound, toBoard, nextRound } = table(names, { overrides: { rounds: 12, jokerRounds: { double: 2, whisper: 3, sabotage: 4 } }, rounds: { 3: { subjectId: 'A' } } });
+  const { game, players, toRound, toBoard, nextRound } = table(names, { overrides: { rounds: 12, jokerRounds: { double: 2, whisper: 3, sabotage: 4 } }, rounds: { 3: { kind: 'fight' } } });
   const gifts = [];
   game.on('moment', ({ type, joker, names: lucky }) => { if (type === 'gift') gifts.push([game.number + 1, joker, lucky]); });
   await toRound();
@@ -444,7 +468,7 @@ test('jokers arrive one at a time, and the lowest scores get theirs back later',
     await nextRound();
     for (let i = 0; i < 9 && game.phase !== 'playing'; i += 1) { game.skip(); await flush(); }
   }
-  assert.deepEqual(gifts, [[2, 'double', []], [4, 'whisper', []], [5, 'sabotage', []], [6, null, ['D', 'E']]], 'Whisper waits for a round with pictures');
+  assert.deepEqual(gifts, [[2, 'double', []], [4, 'whisper', []], [5, 'sabotage', []], [6, null, ['D', 'E']]], 'Whisper waits for a round with something to whisper');
   assert.deepEqual(['A', 'D'].map((id) => game.phoneView(id).jokers.whisper), ['used', 'available']);
 });
 
@@ -603,16 +627,26 @@ test('pausing stops the clock and the guesses, and the picture ends only after r
   assert.equal(game.phase, 'reveal');
 });
 
-test('every guest who answered the questions is the answer exactly once', async () => {
-  const names = ['A', 'B', 'C', 'D'];
-  const { game, players, requests } = table(names, { overrides: { rounds: 9 }, random: Math.random });
-  for (const player of players.all()) player.stories = { turns: player.id === 'D' ? [] : [{}], done: false };
+test('a full game: four guests at most are asked about, each once, and the others get to pick', async () => {
+  const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  const { game, players, requests } = table(names, { overrides: { rounds: 0 }, random: Math.random, plan: makePlan });
+  for (const player of players.all()) player.stories = { turns: [{}], done: true };
+  const told = [];
+  game.on('moment', ({ type, kind, rules }) => { if (type === 'intro' && rules) told.push(kind); });
   game.start();
-  for (let i = 0; i < 200 && game.phase !== 'podium'; i += 1) { game.skip(); await flush(); }
+  for (let i = 0; i < 400 && game.phase !== 'podium'; i += 1) {
+    if (game.phase === 'intro') await pass(introMs + rulesMs + facesMs); else game.skip();
+    for (const id of names) if (game.phoneView(id).pick) game.pick(id, 'animal', 'a cat');
+    await flush();
+  }
   assert.equal(game.phase, 'podium');
-  const subjects = requests.map(({ context }) => context.subject?.id).filter(Boolean);
-  assert.deepEqual(subjects.sort(), ['A', 'B', 'C']);
-  assert.equal(requests[0].context.subject, null, 'the first round is not a guest');
+  const subjects = requests.map(({ round }) => round.subjectId).filter(Boolean);
+  const pickers = requests.map(({ context }) => context.picker?.id).filter(Boolean);
+  assert.deepEqual([subjects.length, pickers.length], [4, 4]);
+  assert.deepEqual([...subjects, ...pickers].sort(), names, 'everyone has a moment');
+  assert.equal(requests[0].context.kind, 'pictures', 'the first round is a simple one');
+  assert.equal(new Set(told).size, told.length, 'the rules of a kind of round are told once');
+  assert.ok(['number', 'fight', 'pin', 'pick', 'race'].every((kind) => told.includes(kind)));
 });
 
 test('twists change the rules they announce', async () => {
@@ -627,9 +661,10 @@ test('twists change the rules they announce', async () => {
   await play('warmth', async ({ game, score }) => {
     game.guess('Léa', 'bread');
     await flush();
-    assert.equal(score('Léa'), 0, 'a higher score would tell before the balloon pops');
-    await pass(popMs);
-    assert.equal(score('Léa'), 10);
+    await pass(pictureMs);
+    assert.equal(score('Léa'), 0, 'a higher score would tell before the reveal');
+    game.skip();
+    assert.equal(score('Léa'), 50);
   });
   await play('jackpot', async ({ game, score }) => { game.guess('Léa', 'croissant'); await pass(pictureMs); assert.equal(score('Léa'), 200); });
   await play('generous', async ({ game, score }) => { await pass(pictureMs); assert.equal(game.tvView().value, 100); game.guess('Zoé', 'croissant'); await pass(pictureMs); assert.equal(score('Zoé'), 100); });
@@ -650,15 +685,15 @@ test('clear matches are recognised without the AI, doubtful ones are not', () =>
   for (const [guess, answer] of doubtful) assert.ok(!matches(guess, [answer]), `${guess} should not match ${answer}`);
 });
 
-test('a guest whose round is replaced by a saved one gets another round later', async () => {
-  const { game, players, requests, toRound } = table(['Léa', 'Tom'], { overrides: { rounds: 4 }, random: () => 0, rounds: { 2: { pictures: [null, null, null, null, null] } } });
+test('a guest whose round is replaced by a saved one may still be asked about later', async () => {
+  const { game, players, requests, toRound } = table(['Léa', 'Tom'], { overrides: { rounds: 4 }, rounds: { 2: { kind: 'vote', pictures: [null] }, 3: { kind: 'vote' } } });
   players.get('Tom').stories = { turns: [{}], question: null, done: true };
   await toRound();
-  assert.equal(requests[1].context.subject?.id, 'Tom');
-  Object.assign(requests[1].round, { subjectId: null, pictures: ['p1', 'p2', 'p3', 'p4', 'p5'] });
+  assert.deepEqual(requests[1].context.guests.map(({ id }) => id), ['Tom']);
+  Object.assign(requests[1].round, { kind: 'pictures', subjectId: null, answer: 'x', pictures: ['p1', 'p2', 'p3', 'p4', 'p5'] });
   requests[1].onProgress();
   game.skip();
-  assert.equal(requests[2].context.subject?.id, 'Tom');
+  assert.equal(requests[2].context.kind, 'vote');
 });
 
 test('everyone is told what to look for, and that a round is about a player, but never which one', async () => {
@@ -680,4 +715,230 @@ test('everyone is told what to look for, and that a round is about a player, but
     assert.deepEqual([zoe.phoneView('Zoé').subject, zoe.phoneView('Tom').subject], [true, false]);
     await pass(introMs + facesMs);
   }
+});
+
+test('the plan of a game for eight has the agreed mix, and any size of table gets a sensible one', () => {
+  for (let i = 0; i < 40; i += 1) {
+    const plan = makePlan({ total: 24, guests: 8, players: 8 });
+    const count = (kind) => plan.filter((one) => one === kind).length;
+    assert.deepEqual(['pictures', 'number', 'pick', 'vote', 'fight', 'pin', 'race'].map(count), [6, 4, 4, 4, 3, 2, 1]);
+    assert.deepEqual([plan[0], plan.at(-1)], ['pictures', 'race']);
+    assert.ok(plan.lastIndexOf('vote') < plan.indexOf('pick'), 'whoever picks was not chosen for a vote: nobody may guess from that');
+    assert.notEqual(plan[2], 'fight', 'Whisper arrives before round 3');
+  }
+  for (const [total, players, guests] of [[6, 2, 2], [9, 3, 1], [12, 4, 0], [60, 20, 20], [3, 2, 0]]) {
+    const plan = makePlan({ total, players, guests });
+    assert.equal(plan.length, total);
+    assert.ok(plan.filter((one) => one === 'vote').length <= guests);
+  }
+});
+
+test('numbers: a margin, near misses, and the closest guess wins when nobody has it', async () => {
+  assert.deepEqual(['1969', '1 966', '1975', '1980', 'a lot'].map((text) => judgeNumber({ value: 1969, margin: marginOf({ type: 'year', value: 1969 }) }, text)), ['correct', 'correct', 'warm', 'wrong', 'void']);
+  assert.deepEqual([marginOf({ type: 'year', value: 1789 }), marginOf({ type: 'temperature', value: 100 }), marginOf({ type: 'measure', value: 330 }), marginOf({ type: 'count', value: 12 })], [25, 5, 33, 0]);
+  assert.deepEqual(closest(330, [{ text: '100' }, { text: '400' }, { text: '260' }]).map(({ text }) => text), ['400', '260']);
+
+  const round = { kind: 'number', answer: '330 metres', question: 'How tall is it, in metres?', type: 'measure', value: 330, margin: 33, rule: 'Within 10% is right', unit: 'metres' };
+  const { game, score, juries, toRound, toBoard, nextRound } = table(['Léa', 'Tom', 'Zoé'], { rounds: { 1: round, 2: { ...round } } });
+  await toRound();
+  assert.deepEqual([game.tvView().category.question, game.tvView().category.rule], [round.question, round.rule]);
+  assert.equal(game.guess('Léa', 'very tall'), 'Type a number.');
+  game.guess('Léa', '300');
+  game.guess('Tom', '360 m');
+  game.guess('Zoé', '270');
+  await pass(pictureMs);
+  assert.deepEqual([score('Léa'), score('Tom'), score('Zoé')], [100, 100, 20]);
+  assert.equal(juries.length, 0, 'there is no joke in a number');
+  await toBoard();
+  await nextRound();
+  await pass(introMs);
+  assert.equal(game.phoneView('Léa').rules ?? null, null, 'the rules are told once');
+  game.guess('Léa', '100');
+  game.guess('Tom', '500');
+  await pass(pictureMs);
+  game.skip();
+  assert.deepEqual(game.tvView().result.best.map(({ id, points, text }) => [id, points, text]), [['Tom', 40, '500']]);
+  assert.equal(game.phoneView('Tom').result.prize, 'closest');
+});
+
+test('your pick: only the one who picks knows, and they win 20 for each person who finds it', async () => {
+  const { game, score, requests, toRound, toBoard, nextRound } = table(['Léa', 'Tom', 'Zoé'], { rounds: { 2: { kind: 'pick' } } });
+  game.start();
+  const pickers = ['Léa', 'Tom', 'Zoé'].filter((id) => game.phoneView(id).pick);
+  assert.equal(pickers.length, 1);
+  const [picker] = pickers;
+  const others = ['Léa', 'Tom', 'Zoé'].filter((id) => id !== picker);
+  assert.equal(game.pick(others[0], 'animal', 'cat'), 'It is not your turn to pick.');
+  assert.equal(game.pick(picker, 'weather', 'rain'), 'Pick a topic first.');
+  assert.equal(game.pick(picker, 'dish', ' '), 'Type the answer they must find.');
+  assert.equal(game.pick(picker, 'dish', ' croissant '), null);
+  await pass(introMs);
+  assert.equal(requests[1].context.picker.id, picker);
+  assert.deepEqual(await requests[1].context.picker.choice, { topic: 'dish', answer: 'croissant' });
+  assert.ok(!JSON.stringify([game.tvView(), ...others.map((id) => game.phoneView(id))]).includes('croissant'), 'nobody else hears of it');
+  await toBoard();
+  await pass(leaderboardMs);
+  assert.deepEqual([game.tvView().next.kind, game.tvView().next.picker.id], ['pick', picker], 'the ring says who');
+  assert.match(game.double(picker), /not guessing/);
+  assert.match(game.sabotage(others[0], picker, 'mouse'), /not guessing/);
+  assert.ok(!game.phoneView(others[0]).targets.some(({ id }) => id === picker));
+  await nextRound();
+  await pass(introMs + rulesMs);
+  assert.match(game.guess(picker, 'croissant'), /You chose the answer/);
+  for (const id of others) game.guess(id, 'croissant');
+  await pass(pictureMs);
+  assert.deepEqual([score(picker), ...others.map(score)], [40, 100, 100]);
+  assert.equal(game.phoneView(picker).result.picker, true);
+});
+
+test('hard subjects get four answers on the phones once two pictures have not been enough', async () => {
+  const hard = { choices: ['bagel', 'donut', 'pretzel'] };
+  const { game, score, toRound } = table(['Léa', 'Tom', 'Zoé'], { rounds: { 1: hard } });
+  await toRound();
+  assert.equal(game.tvView().choice, null);
+  await pass(pictureMs);
+  assert.deepEqual([game.frame, game.tvView().nextValue, game.tvView().choiceNext], [1, 50, true]);
+  game.guess('Zoé', 'bread');
+  await pass(pictureMs);
+  const { choice } = game.phoneView('Léa');
+  assert.equal(choice.options.length, 4);
+  assert.ok(!JSON.stringify([game.tvView(), game.phoneView('Léa')]).includes('right'), 'nothing says which one is right');
+  assert.equal(game.guess('Léa', 'croissant'), 'Wait for the next picture.');
+  const option = (text) => choice.options.find((one) => one.text === text).id;
+  assert.equal(game.choose('Léa', option('bagel')), null);
+  assert.equal(game.choose('Léa', option('croissant')), null, 'a choice may change');
+  game.choose('Tom', option('donut'));
+  assert.deepEqual(game.tvView().choice.chosen, ['Léa', 'Tom'], 'the TV says who has chosen, not what');
+  assert.equal(game.tvView().choice.picks, undefined);
+  await pass(choiceMs);
+  assert.equal(game.phase, 'reveal');
+  assert.deepEqual([score('Léa'), score('Tom'), score('Zoé')], [50, 0, 20]);
+
+  const found = table(['Léa', 'Tom'], { rounds: { 1: hard } });
+  await found.toRound();
+  found.game.guess('Léa', 'croissant');
+  await pass(pictureMs);
+  assert.equal(found.game.phase, 'reveal', 'no choice when someone has found it');
+});
+
+test('a fight: bets, duels, and points for the winner and those who believed in them', async () => {
+  const names = ['Léa', 'Tom', 'Zoé', 'Max'];
+  const { game, score, toRound } = table(names, { rounds: { 1: { kind: 'fight' } } });
+  await toRound();
+  const { play } = game.tvView();
+  assert.equal(play.step, 'bets');
+  const [a, b] = play.fighters.map(({ id }) => id);
+  const [fan, doubter] = names.filter((id) => ![a, b].includes(id));
+  assert.equal(game.play(a, { bet: a }), 'Fighters cannot bet.');
+  game.play(fan, { bet: a });
+  game.play(doubter, { bet: b });
+  await pass(5000);
+  for (let guard = 0; game.phase === 'playing' && guard < 5; guard += 1) {
+    await pass(4500);
+    const { duel, step } = game.tvView().play;
+    assert.equal(step, 'duel');
+    assert.equal(duel.go, undefined, 'the TV must not beat the fighters to the flash');
+    const mine = game.phoneView(a).play.duel;
+    const at = { duel: mine.number };
+    if (mine.id === 'taps') { await pass(3000); game.play(a, { ...at, taps: 20 }); game.play(b, { ...at, taps: 500 }); assert.ok(game.tvView().play.duel.taps[1] < 60, 'nobody taps that fast'); }
+    else if (mine.id === 'reflex') { game.play(a, { ...at, ms: 250 }); game.play(b, { ...at, ms: 20 }); }
+    else { assert.equal(mine.question.right, undefined); const good = mine.question.options.findIndex((option) => option === solve(mine.question.text)); game.play(a, { ...at, ms: 1800, option: good }); game.play(b, { ...at, ms: 900, option: (good + 1) % 4 }); }
+    while (game.phase === 'playing' && game.tvView().play.step === 'duel') await pass(100);
+    await pass(3500);
+  }
+  assert.equal(game.phase, 'reveal');
+  assert.deepEqual([a, b, fan, doubter].map(score), [50, 0, 20, 0]);
+  assert.equal(game.tvView().result.fight.champion, a);
+});
+const solve = (text) => { const [, x, sign, y] = text.match(/(\d+)\s*(\D)\s*(\d+)/); return String({ '+': +x + +y, '−': x - y, '-': x - y, '×': x * y }[sign]); };
+
+test('the map: the closest pins win, and a last look is enough once everyone has one', async () => {
+  const names = ['Léa', 'Tom', 'Zoé', 'Max'];
+  const { game, score, toRound } = table(names, { rounds: { 1: { kind: 'pin' } } });
+  await toRound();
+  assert.ok(!JSON.stringify([game.tvView(), game.phoneView('Léa')]).includes('41.9'), 'the place is not on the phones');
+  game.play('Léa', { lat: 48.9, lon: 2.3 });
+  game.play('Tom', { lat: 41, lon: 12 });
+  game.play('Zoé', { lat: 0, lon: -60 });
+  assert.equal(game.play('Max', { lat: 200, lon: 0 }), 'Tap somewhere on the map.');
+  assert.equal(game.play('Max', { lat: -30, lon: 150 }), null);
+  assert.deepEqual(game.tvView().play.placed, names, 'who has a pin, not where');
+  assert.equal(game.tvView().play.pins, undefined);
+  await pass(3000);
+  assert.equal(game.phase, 'reveal');
+  assert.deepEqual(names.map(score), [60, 100, 40, 0]);
+  const { pin } = game.tvView().result;
+  assert.ok(pin.pins[0].id === 'Tom' && pin.pins[0].km < 150);
+});
+
+test('the race: right answers move a rocket, wrong ones slide it back, and the first across wins most', async () => {
+  const { game, score, toRound } = table(['Léa', 'Tom', 'Zoé'], { overrides: { rounds: 1 }, rounds: { 1: { kind: 'race' } } });
+  await toRound();
+  assert.equal(game.play('Léa', { number: 0, option: 0 }), 'Wait for the start!');
+  await pass(6000);
+  const answer = async (id, good) => {
+    const { question, boost } = game.phoneView(id).play;
+    assert.equal(question.right, undefined);
+    if (boost) return game.play(id, { boost: 24 });
+    const right = question.number % 2;
+    return game.play(id, { number: question.number, option: good ? right : 1 - right });
+  };
+  await answer('Léa', true);
+  assert.equal(game.phoneView('Léa').play.at, 6);
+  await answer('Léa', false);
+  assert.deepEqual([game.phoneView('Léa').play.at, game.phoneView('Léa').play.stall > 0], [3, true]);
+  await answer('Léa', true);
+  assert.equal(game.phoneView('Léa').play.at, 3, 'a rocket that has slid back waits a moment');
+  await pass(2000);
+  await answer('Tom', true);
+  for (let i = 0; i < 40 && game.phoneView('Léa').play?.arrived === null; i += 1) { await answer('Léa', true); await pass(250); }
+  assert.equal(game.phoneView('Léa').play.arrived, 1);
+  game.pause();
+  await pass(raceMs);
+  assert.equal(game.phase, 'playing', 'a pause stops the race too');
+  game.resume();
+  await pass(raceMs);
+  assert.equal(game.phase, 'reveal');
+  assert.deepEqual([score('Léa'), score('Tom'), score('Zoé')], [200, 150, 0], 'the prizes of the race are not doubled, and a rocket that never moved wins nothing');
+});
+
+test('midnight strikes after a round, never during one, and the next round counts double', async () => {
+  const { game, score, toRound, nextRound } = table(['Léa', 'Tom']);
+  await toRound();
+  game.setMidnight(Date.now() + 1000);
+  await pass(5000);
+  assert.equal(game.phase, 'playing');
+  game.guess('Léa', 'croissant');
+  await pass(pictureMs);
+  await pass(revealMs);
+  assert.deepEqual([game.phase, game.tvView().midnight.step], ['midnight', 'soon']);
+  await pass(midnight.soonMs);
+  assert.deepEqual([game.tvView().midnight.step, game.phoneView('Tom').midnight.step], ['count', 'count']);
+  await pass(midnight.countMs + midnight.partyMs);
+  assert.equal(game.phase, 'leaderboard');
+  assert.equal(score('Léa'), 100);
+  await nextRound();
+  assert.ok(game.tvView().firstOfYear);
+  await pass(introMs);
+  assert.equal(game.tvView().value, 200);
+  game.guess('Tom', 'croissant');
+  await pass(pictureMs);
+  assert.equal(score('Tom'), 200);
+  await pass(revealMs);
+  assert.equal(game.phase, 'leaderboard', 'midnight comes once');
+});
+
+test('awards come before the podium, for what people did and not for their points', async () => {
+  const { game, toRound, toBoard } = table(['Léa', 'Tom'], { overrides: { rounds: 1 } });
+  await toRound();
+  game.guess('Léa', 'croissant');
+  game.guess('Tom', 'silly thing');
+  await pass(pictureMs);
+  await toBoard();
+  await pass(settings.lastLeaderboardMs);
+  assert.deepEqual([game.phase, game.tvView().award.id, game.tvView().award.player.id, game.phoneView('Léa').award.mine], ['awards', 'eagle', 'Léa', true]);
+  await pass(awardMs);
+  assert.deepEqual([game.tvView().award.id, game.tvView().award.player.id], ['dud', 'Tom']);
+  await pass(awardMs);
+  assert.equal(game.phase, 'podium');
 });

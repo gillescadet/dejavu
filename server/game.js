@@ -675,7 +675,14 @@ export class Game extends EventEmitter {
       picker: kind === 'pick' ? { id: order.playerId, name: this.#name(order.playerId), choice: order.promise } : null,
     };
     let round = null;
-    const known = () => { if (round?.subjectId) this.#featured.add(round.subjectId); };
+    let subject = null;
+    // The writer chooses the guest. If a saved round has to step in, that guest may still be chosen later.
+    const known = () => {
+      if (!round || round.subjectId === subject) return;
+      this.#featured.delete(subject);
+      subject = round.subjectId;
+      if (subject) this.#featured.add(subject);
+    };
     round = this.#supply.prepare(number, context, () => { known(); this.#onProgress(round); });
     known();
     this.#queue.push(round);
@@ -837,6 +844,7 @@ export class Game extends EventEmitter {
     this.phase = 'intro';
     // The rules of a new kind of round are told the first time it comes up.
     const { kind, twist, pickerId } = this.round;
+    if (kind === 'fight') this.round.fighters ??= this.#drawFighters(); // no ring has drawn them, in round 1 or after a restart
     const rules = this.#rules;
     this.#moment('intro', {
       number: this.number, final: this.#isLastRound, kind, rules, twist: TWISTS[twist], category: this.#category,

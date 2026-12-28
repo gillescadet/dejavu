@@ -5,21 +5,23 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { Archive } from '../server/archive.js';
-import { CATEGORIES, CLASSICS, PUZZLES } from '../server/categories.js';
+import { CATEGORIES, FAMILIES, OPENINGS } from '../server/categories.js';
 import { Host } from '../server/host.js';
 import { createJury } from '../server/jury.js';
-import { Interviewer, MAX_QUESTIONS } from '../server/interviewer.js';
+import { Interviewer, MAX_QUESTIONS, QUESTIONS } from '../server/interviewer.js';
 import { Media } from '../server/media.js';
 import { Supply } from '../server/supply.js';
 import { createVoice } from '../server/voice.js';
+import { createWriter } from '../server/writer.js';
 
 const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
 const until = async (check) => { for (let i = 0; i < 200; i += 1) { if (check()) return; await tick(); } throw new Error('timed out'); };
-const context = { subject: null, twist: false, history: [] };
-const guestRound = (name) => ({ answer: name, category: 'player', question: 'What?', quote: 'Cheese', prompts: ['1'] });
+const context = { kind: 'pictures', guests: [], picker: null, twist: false, history: [] };
+const vote = { ...context, kind: 'vote', guests: [{ id: 'x', name: 'Tom' }] };
+const guestRound = (name) => ({ answer: name, subjectId: 'x', category: 'player', question: 'What?', quote: 'Cheese', prompts: ['1'] });
 const written = (answer) => ({ answer, category: 'animal', accept: { en: [answer], fr: [] }, prompts: ['1', '2', '3', '4', '5'], whispers: ['a', 'b', 'c', 'd'], hint: 'h', twist: null });
 
-function supplyWith(t, { write, paint, patienceMs }) {
+function supplyWith(t, { write, paint, patienceMs, pickMs }) {
   const dir = mkdtempSync(path.join(tmpdir(), 'dejavu-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   t.mock.method(console, 'log', () => {});
@@ -30,7 +32,7 @@ function supplyWith(t, { write, paint, patienceMs }) {
     for (let i = 1; i <= 5; i += 1) writeFileSync(path.join(folder, `${i}.jpg`), 'x');
     archive.complete(folder, { ...written(answer), guest: false });
   };
-  return { archive, save, supply: new Supply({ write, paint, archive, media: new Media(), patienceMs }) };
+  return { archive, save, supply: new Supply({ write, paint, archive, media: new Media(), patienceMs, pickMs }) };
 }
 const paintFile = async (_, file) => writeFileSync(file, 'x');
 
@@ -58,21 +60,64 @@ test('one failed painting is tried again, and one that fails twice is covered by
   assert.equal(archive.all().length, 0, 'an incomplete round is not saved');
 });
 
-test('every five rounds bring four different puzzles and a classic, and a game opens with the classic', async (t) => {
+test('movies, places, brands, famous people, animals and stories take turns, and a game opens with something simple', async (t) => {
   const asked = [];
-  const { supply } = supplyWith(t, { write: async ({ category, subject }) => { if (subject) assert.equal(category, 'player'); else asked.push(category); return subject ? guestRound('Tom') : written(`answer ${asked.length}`); }, paint: paintFile });
-  for (let i = 1; i <= 30; i += 1) {
-    supply.prepare(i, context, () => {});
-    supply.prepare(i, { ...context, subject: { id: 'x', name: 'Tom' } }, () => {});
+  const { supply } = supplyWith(t, { write: async ({ category }) => { asked.push(category); return written(`answer ${asked.length}`); }, paint: paintFile });
+  for (let i = 1; i <= 25; i += 1) supply.prepare(i, context, () => {});
+  await until(() => asked.length === 25);
+  assert.ok(OPENINGS.includes(asked[0]));
+  for (let i = 1; i < 25; i += FAMILIES.length) {
+    const families = asked.slice(i, i + FAMILIES.length).map((one) => FAMILIES.findIndex((family) => family.includes(one)));
+    assert.equal(new Set(families).size, FAMILIES.length, 'one of each family');
   }
-  await until(() => asked.length === 30);
-  assert.ok(CLASSICS.includes(asked[0]));
-  for (let i = 0; i < 30; i += 5) {
-    const five = asked.slice(i, i + 5);
-    assert.deepEqual([five.filter((one) => CLASSICS.includes(one)).length, new Set(five.filter((one) => PUZZLES.includes(one))).size], [1, 4]);
-  }
-  for (const puzzle of PUZZLES) assert.equal(asked.filter((one) => one === puzzle).length, 4, puzzle);
-  for (const one of [...PUZZLES, ...CLASSICS]) assert.ok(CATEGORIES[one].themes.length, `${one} exists`);
+  for (const one of [...FAMILIES.flat(), ...OPENINGS]) assert.ok(CATEGORIES[one].themes.length, `${one} exists`);
+});
+
+test('the answer a player picks is what gets written, and without one in time the round is like any other', async (t) => {
+  const briefs = [];
+  const { supply } = supplyWith(t, { write: async (brief) => { briefs.push(brief); return written('A cat'); }, paint: paintFile, pickMs: 30 });
+  const picked = supply.prepare(2, { ...context, kind: 'pick', picker: { id: 'x', name: 'Tom', choice: Promise.resolve({ topic: 'animal', answer: 'a cat' }) } }, () => {});
+  await until(() => picked.answer);
+  assert.deepEqual([briefs[0].category, briefs[0].chosen, picked.kind, picked.pickerId, picked.chosen], ['animal', 'a cat', 'pick', 'x', undefined]);
+  const keepAlive = setInterval(() => {}, 5);
+  const late = supply.prepare(3, { ...context, kind: 'pick', picker: { id: 'x', name: 'Tom', choice: new Promise(() => {}) } }, () => {});
+  await until(() => late.answer);
+  clearInterval(keepAlive);
+  assert.deepEqual([late.kind, late.pickerId, briefs[1].chosen], ['pictures', null, undefined]);
+});
+
+test('the race and the map always have what they need, even without the AI', async (t) => {
+  const { supply } = supplyWith(t, { write: async () => { throw new Error('down'); }, paint: paintFile });
+  const race = supply.prepare(2, { ...context, kind: 'race' }, () => {});
+  await until(() => race.questions);
+  assert.ok(race.questions.length >= 50 && race.questions.every(({ text, options, right }) => text && options.length === 2 && [0, 1].includes(right)));
+  const pin = supply.prepare(3, { ...context, kind: 'pin' }, () => {});
+  await until(() => pin.place);
+  assert.deepEqual([pin.pictures, typeof pin.place.lat], [[], 'number']);
+});
+
+test('a number is checked before it is painted: a doubtful fact means another try, and a second one gives up', async () => {
+  const reply = (value) => ({ question: 'Which year?', value, answer: `${value}, a year`, unit: 'year', pictures: ['1', '2', '3', '4', '5'], facts: ['a', 'b', 'c', 'd'], whispers: ['a', 'b', 'c', 'd'], hint: 'h' });
+  const prompts = [];
+  const writerWith = (verdicts) => {
+    let year = 1968;
+    return createWriter({ model: 'w', checker: 'c', ask: async ({ model, prompt }) => {
+      if (model === 'c') return { wrong: verdicts.shift(), why: 'It was the year after.' };
+      prompts.push(prompt);
+      return reply(year += 1);
+    } });
+  };
+  const brief = { kind: 'number', type: 'year', twist: false, avoid: [], spoiled: [7] };
+  const round = await writerWith([[1], []])(brief);
+  assert.deepEqual([round.value, round.margin, round.rule, round.category], [1970, 5, 'Within 5 years is right', 'number']);
+  assert.match(prompts[1], /refused.*It was the year after/s);
+  await assert.rejects(writerWith([[1], [2]])(brief), /did not pass/);
+});
+
+test('the writer chooses among the answers of all the guests, and says whose it is', async () => {
+  const guests = [{ id: 'a', name: 'Léa', stories: { turns: [{ question: 'Q1', answer: 'cheese' }] } }, { id: 'b', name: 'Tom', stories: { turns: [{ question: 'Q2', answer: 'a goat', detail: 'on the roof' }] } }];
+  const round = await createWriter({ model: 'w', ask: async () => ({ number: 2, quote: '“A goat on the roof.”', description: 'A goat' }) })({ kind: 'vote', guests });
+  assert.deepEqual([round.subjectId, round.answer, round.question, round.quote], ['b', 'Tom', 'Q2', 'A goat on the roof.']);
 });
 
 test('unseen saved rounds come first, then those seen longest ago, also after a restart', async (t) => {
@@ -107,9 +152,9 @@ test('with no saved round at all, the host is told', async (t) => {
 test('a saved round steps in when the AI fails or is too slow, and a guest round is never saved for reuse', async (t) => {
   const broken = supplyWith(t, { write: async () => { throw new Error('down'); }, paint: paintFile });
   broken.save('A piano');
-  const rescued = broken.supply.prepare(2, { ...context, subject: { id: 'x', name: 'Tom' } }, () => {});
+  const rescued = broken.supply.prepare(2, vote, () => {});
   await until(() => rescued.answer);
-  assert.deepEqual([rescued.answer, rescued.subjectId, rescued.pictures.filter(Boolean).length], ['A piano', null, 5]);
+  assert.deepEqual([rescued.kind, rescued.answer, rescued.subjectId, rescued.pictures.filter(Boolean).length], ['pictures', 'A piano', null, 5]);
 
   const slow = supplyWith(t, { write: () => new Promise(() => {}), paint: paintFile, patienceMs: 20 });
   slow.save('A giraffe');
@@ -121,7 +166,7 @@ test('a saved round steps in when the AI fails or is too slow, and a guest round
   assert.deepEqual([late.answer, calls], ['A giraffe', 1]);
 
   const guest = supplyWith(t, { write: async () => guestRound('Tom'), paint: paintFile });
-  const round = guest.supply.prepare(2, { ...context, subject: { id: 'x', name: 'Tom' } }, () => {});
+  const round = guest.supply.prepare(2, vote, () => {});
   await until(() => round.pictures.every(Boolean));
   await tick(20);
   assert.equal(guest.archive.all().length, 0);
@@ -185,13 +230,14 @@ test('new questions for everyone erase the answers, and nobody gets a question t
   const interviewer = new Interviewer({ ask: () => reply(), model: 'test', save() {}, changed() {}, everyone: () => guests });
   const [lea, tom] = guests;
   const seen = [];
-  for (let game = 0; game < 9; game += 1) {
+  const games = Math.ceil(QUESTIONS.length / MAX_QUESTIONS) + 1;
+  for (let game = 0; game < games; game += 1) {
     interviewer.start(lea);
     for (let i = 0; i < MAX_QUESTIONS; i += 1) { seen.push(interviewer.view(lea).question); await interviewer.answer(lea, 'a goat'); }
     interviewer.restart();
     assert.equal(interviewer.view(lea).step, 'invite');
   }
-  assert.equal(new Set(seen.slice(0, 24)).size, 24, 'all 24 before any comes back');
+  assert.equal(new Set(seen.slice(0, QUESTIONS.length)).size, QUESTIONS.length, 'all of them before any comes back');
   assert.ok(seen.every(Boolean));
 
   // A reply of the AI about an answer that has just been erased changes nothing.
