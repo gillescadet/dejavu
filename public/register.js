@@ -1,4 +1,4 @@
-import { landscape, lights } from '/shared/christmas.js';
+import { landscape, lights } from '/shared/decor.js';
 import { avatarSvg, randomAvatar } from '/shared/faces.js';
 import { connect } from '/shared/live.js';
 import { fitStage } from '/shared/stage.js';

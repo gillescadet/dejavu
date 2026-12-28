@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#0C4A44">
+<meta name="theme-color" content="#0B1030">
 <title>Déjà Vu</title>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -36,10 +36,37 @@
     <button type="submit" class="big" id="send">Send my balloon</button>
   </form>
 
+  <section id="choice" hidden>
+    <h2 id="choiceTitle">Which one is it?</h2>
+    <div class="four" id="choiceOptions"></div>
+  </section>
+
+  <section id="pin" hidden>
+    <h2 id="pinQuestion"></h2>
+    <p class="secret" id="pinWhisper" hidden></p>
+    <div class="map"><canvas id="map" aria-label="Map of the world"></canvas>
+      <div class="zoom"><button type="button" id="mapIn" aria-label="Closer">+</button><button type="button" id="mapOut" aria-label="Farther">−</button><button type="button" id="mapWhole" aria-label="The whole world">🌍</button></div>
+    </div>
+  </section>
+
+  <section id="fight" hidden>
+    <div class="four" id="bets"></div>
+    <div id="duel">
+      <button type="button" id="pad"></button>
+      <div id="sum" hidden><p id="sumText"></p><div class="four" id="sumOptions"></div></div>
+    </div>
+  </section>
+
+  <section id="race" hidden>
+    <div id="raceTrack"><div class="track"><div id="raceBar"></div></div><span id="raceRocket" aria-hidden="true">🚀</span><p id="racePlace"></p></div>
+    <div id="raceCard"><p id="raceNote"></p><p id="raceQuestion"></p><div class="four" id="raceOptions"></div></div>
+    <button type="button" id="boost" hidden></button>
+  </section>
+
   <section id="vote" hidden>
     <h2 id="voteQuestion"></h2>
     <p id="voteQuote"></p>
-    <div id="voteFaces"></div>
+    <div class="four" id="voteFaces"></div>
   </section>
 
   <p class="secret" id="whisperText" hidden></p>
@@ -50,8 +77,10 @@
     <p id="text">Connecting…</p>
   </section>
 
+  <section id="next" hidden><span id="nextIcon" aria-hidden="true"></span><div><p>Next round</p><h2 id="nextTitle"></h2><p id="nextWho"></p></div></section>
+
   <section id="jokers" hidden>
-    <h2>Play a joker for the next round?</h2>
+    <h2>Play a joker for it?</h2>
     <div class="grid" id="jokerGrid">
       <button type="button" class="double" id="double"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M6 14L16 26M16 14L6 26M24 16C25 10 35 11 34 18C33 22 26 24 24 28H35"/></svg><span>Double</span><small></small></button>
       <button type="button" class="whisper" id="whisper"><svg aria-hidden="true" viewBox="0 0 40 40"><path d="M6 8H34V27H20L12 34V27H6ZM14 18H14.1M20 18H20.1M26 18H26.1"/></svg><span>Whisper</span><small></small></button>
@@ -63,12 +92,24 @@
 
   <button type="button" class="big" id="ready" hidden>I’m ready!</button>
 
+  <section id="pick" hidden>
+    <form id="pickForm" autocomplete="off">
+      <h2>🎯 Your pick!</h2>
+      <p id="pickText"></p>
+      <div id="topics"></div>
+      <label for="pickAnswer" id="pickLabel">What must they find?</label>
+      <input id="pickAnswer" type="text" maxlength="40" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <button type="submit" class="big">Paint it!</button>
+    </form>
+    <p id="pickDone" hidden></p>
+  </section>
+
   <section id="interview" hidden>
     <div id="invite">
       <h2>Three silly questions!</h2>
-      <p>One of your answers will be painted on the TV, and the others must guess who said it. The funnier, the better!</p>
+      <p>The four best answers of the whole table will be painted on the TV, and everyone must guess who said it. The funnier, the better!</p>
       <p><strong>How you score:</strong> 10 points for each person who picks someone else.</p>
-      <p class="small">Your answers go to the AI that writes and paints the pictures, and the table will see one of them. Your photo is never sent.</p>
+      <p class="small">Your answers go to the AI that writes and paints the pictures, and the table may see one of them. Your photo is never sent.</p>
       <button type="button" class="big" id="inviteYes">Ask me!</button>
     </div>
     <form id="answerForm" autocomplete="off">
@@ -81,7 +122,7 @@
         <button type="button" class="plain" id="answerStop">That’s enough about me</button>
       </div>
     </form>
-    <p id="interviewDone">Your secrets are safe with the painter. One of them will be on the TV. Act surprised!</p>
+    <p id="interviewDone">Your secrets are safe with the painter. If one of them comes up on the TV, act surprised!</p>
   </section>
 
   <section id="admin" hidden>
@@ -99,6 +140,12 @@
       <button type="button" id="hostVoice">Choose the voice</button>
       <button type="button" id="hostMute">Mute voice</button>
     </div>
+    <div class="midnight">
+      <label for="midnightTime">Midnight strikes at</label>
+      <input type="time" id="midnightTime">
+      <button type="button" id="hostMidnight">Midnight now</button>
+    </div>
+    <p id="midnightText"></p>
   </section>
 </main>
 

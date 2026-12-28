@@ -152,17 +152,14 @@ export class Race {
     return { step: this.#step, finish: FINISH, rockets: [...this.#rockets].map(([id, { at, right, arrived, hits, boostFrom, stalled }]) => ({ id, at, right, arrived, hits, boosting: boostFrom !== null, stalled: stalled > this.#clock })) };
   }
 
-  // The next question is sent along, so that a phone can show it before the server has answered.
+  // No question says which answer is right.
   phoneView(id) {
     const rocket = this.#rockets.get(id);
     if (!rocket) return { step: this.#step, waiting: true };
-    const ask = (number) => {
-      const { text, options } = this.#questions[number % this.#questions.length];
-      return { number, text, options };
-    };
+    const { text, options } = this.#questionOf(rocket);
     return {
       step: this.#step, at: rocket.at, finish: FINISH, place: this.#standings().findIndex((one) => one.id === id) + 1, racers: this.#rockets.size,
-      question: { ...ask(rocket.number), removed: this.#removed(id, rocket) }, next: ask(rocket.number + 1),
+      question: { number: rocket.number, text, options, removed: this.#removed(id, rocket) },
       last: rocket.last, stall: Math.max(0, rocket.stalled - this.#clock), hits: rocket.hits,
       boost: rocket.boostFrom === null ? null : { ms: BOOST_MS, id: rocket.right }, arrived: rocket.arrived,
     };

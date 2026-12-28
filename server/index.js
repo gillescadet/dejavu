@@ -107,7 +107,6 @@ export async function startServer({
     players, game,
     extras: (player) => ({ admin: isAdmin(player), muted: host.muted, trouble: isAdmin(player) ? supply.trouble : null, guests: isAdmin(player) && game.phase === 'lobby' ? guestAnswers() : null, voices: isAdmin(player) && game.phase === 'lobby' ? speak.list?.() : null, spare: name && `${name}:${listeningOn}`, interview: interviewer.view(player), midnight: isAdmin(player) ? { time: midnightAt, ...game.midnight } : null }),
     isMuted: () => host.muted,
-    theme: settings.theme,
     log: (line) => console.log(`${new Date().toLocaleTimeString('en-GB')} ${line}`),
   });
 
@@ -165,9 +164,9 @@ export async function startServer({
     const local = isLocal(req);
 
     if (req.method === 'GET') {
-      if (pathname === '/') return sendFile(res, path.join(PUBLIC, local ? 'register.html' : 'phone.html'));
-      if (/^\/p\/[\w-]+$/.test(pathname)) return sendFile(res, path.join(PUBLIC, 'phone.html'));
-      if (pathname === '/tv' && local) return sendFile(res, path.join(PUBLIC, 'tv.html'));
+      if (pathname === '/') return sendPage(res, local ? 'register.html' : 'phone.html', settings.theme);
+      if (/^\/p\/[\w-]+$/.test(pathname)) return sendPage(res, 'phone.html', settings.theme);
+      if (pathname === '/tv' && local) return sendPage(res, 'tv.html', settings.theme);
       // Pictures are for the TV only: a phone could otherwise look ahead.
       if (pathname.startsWith('/media/') && local && media.find(pathname)) return sendFile(res, media.find(pathname));
       if (!pathname.startsWith('/api/')) return sendFile(res, publicPath(pathname));
@@ -271,6 +270,13 @@ function publicPath(pathname) {
   const file = path.join(PUBLIC, decoded);
   if (!file.startsWith(PUBLIC + path.sep) || !(path.extname(file) in TYPES)) throw new HttpError(404, 'Not found.');
   return file;
+}
+
+// The page learns its theme from <html data-theme>, before its styles and scripts run.
+async function sendPage(res, name, theme) {
+  const page = await readFile(path.join(PUBLIC, name), 'utf8');
+  res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' });
+  res.end(page.replace('<html ', `<html data-theme="${theme}" `));
 }
 
 async function sendFile(res, file) {

@@ -16,14 +16,12 @@ export class Hub {
   #refreshing = false;
   #extras;
   #isMuted;
-  #theme;
   #log;
   #received = new Map(); // player id, or SCREEN -> keys of the last messages, because phones send again when in doubt
   #left = new Map(); // player id -> when their last phone went away
 
   // `extras(player)` adds what the game itself does not know: admin rights, the interview.
-  constructor({ players, game, extras, isMuted, theme, log = () => {}, beatMs = BEAT_MS }) {
-    this.#theme = theme;
+  constructor({ players, game, extras, isMuted, log = () => {}, beatMs = BEAT_MS }) {
     this.#log = log;
     this.#extras = extras;
     this.#isMuted = isMuted;
@@ -117,11 +115,11 @@ export class Hub {
   }
 
   #tvState() {
-    return { type: 'tv', view: { ...this.#game.tvView(), muted: this.#isMuted(), theme: this.#theme } };
+    return { type: 'tv', view: { ...this.#game.tvView(), muted: this.#isMuted() } };
   }
 
   #phoneState(id) {
-    return { type: 'phone', theme: this.#theme, ...this.#extras(this.#players.get(id)), view: this.#game.phoneView(id) };
+    return { type: 'phone', ...this.#extras(this.#players.get(id)), view: this.#game.phoneView(id) };
   }
 
   // Tokens never go out here: the roster is for display, and codes are fetched one at a time.

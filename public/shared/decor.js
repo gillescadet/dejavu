@@ -1,4 +1,4 @@
-// Flat Christmas decoration shared by the laptop, TV and phone pages, as SVG strings.
+// Flat decoration shared by the laptop, TV and phone pages, as SVG strings: Christmas, then New Year's Eve.
 const BULBS = ['#E0314B', '#FFD84D', '#A9DDF7', '#FF9A3C', '#FF9EC4'];
 
 // Fairy lights hanging in swags along the top edge.
@@ -41,4 +41,24 @@ function tree(x, y, scale, color = '#0C4A44') {
 // Snow lying on top of a box. Stretches with it.
 export function snowCap() {
   return '<svg class="snowcap" aria-hidden="true" viewBox="0 0 200 44" preserveAspectRatio="none"><path d="M0 22C0 6 14 0 34 0H166C186 0 200 6 200 22C200 34 184 34 180 24C176 16 166 18 162 28C158 42 140 42 136 28C132 18 120 18 116 24C112 32 100 32 96 24C90 14 78 18 74 30C68 46 48 44 44 28C40 16 28 18 24 26C18 36 0 34 0 22Z" fill="#FFFFFF"/></svg>';
+}
+
+// ---- New Year's Eve
+
+// A quiet sky: stars that twinkle, a planet with its ring, and a few fireworks far away. The stars
+// are always the same ones, so that a page that is drawn again does not flicker.
+export function night({ width = 1280, height = 720, stars = 90, planet = null, bursts = [] } = {}) {
+  let seed = 7;
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const dots = Array.from({ length: stars }, () => {
+    const size = 0.6 + random() ** 3 * 2.4;
+    const color = ['#FFFFFF', '#FFE9B8', '#BFEFFF', '#FFC9E3'][Math.floor(random() * 4)];
+    return `<circle ${size > 1.7 ? `class="bulb" style="animation-delay:${(-random() * 3).toFixed(1)}s"` : ''} cx="${(random() * width).toFixed(0)}" cy="${(random() * height).toFixed(0)}" r="${size.toFixed(1)}" fill="${color}" opacity="${(0.35 + random() * 0.65).toFixed(2)}"/>`;
+  }).join('');
+  const world = planet && `<g transform="translate(${planet.x} ${planet.y}) rotate(-18)">
+<circle r="${planet.r}" fill="${planet.color ?? '#6C4BD8'}"/><path d="M${-planet.r * 0.94} ${-planet.r * 0.34}A${planet.r} ${planet.r} 0 0 1 ${planet.r * 0.94} ${-planet.r * 0.34}Q0 ${planet.r * 0.1} ${-planet.r * 0.94} ${-planet.r * 0.34}Z" fill="#FFFFFF" opacity=".14"/>
+<path d="M${-planet.r * 0.98} 0A${planet.r * 1.7} ${planet.r * 0.42} 0 1 0 ${planet.r * 0.98} 0" fill="none" stroke="#FFD36B" stroke-width="${planet.r * 0.12}" stroke-linecap="round" opacity=".85"/></g>`;
+  const fires = bursts.map(([x, y, r, color], index) => `<g class="bulb" style="animation-delay:${-index * 0.9}s" transform="translate(${x} ${y})" stroke="${color}" stroke-width="${Math.max(2, r * 0.05)}" stroke-linecap="round">${
+    Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * Math.PI * 2; const far = i % 2 ? 1 : 0.72; return `<path d="M${(Math.cos(a) * r * 0.32).toFixed(1)} ${(Math.sin(a) * r * 0.32).toFixed(1)}L${(Math.cos(a) * r * far).toFixed(1)} ${(Math.sin(a) * r * far).toFixed(1)}"/>`; }).join('')}</g>`).join('');
+  return `<svg class="night" aria-hidden="true" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid slice">${dots}${fires}${world ?? ''}</svg>`;
 }

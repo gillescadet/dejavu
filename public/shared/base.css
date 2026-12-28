@@ -21,6 +21,18 @@
   --display: 'Bagel Fat One', sans-serif;
 }
 
+/* New Year's Eve: the same shapes under a night sky. */
+[data-theme=newyear] {
+  --spruce: #0B1030;
+  --spruce-track: #2B3568;
+  --spruce-shade: #141B45;
+  --pink: #FF8CC0;
+  --lemon: #FFD36B;
+  --ice: #8FE4FF;
+  --cranberry-deep: #C22355;
+  --ink: #0B1030;
+}
+
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Figtree, sans-serif; }
 h1, h2, p { margin: 0; }
@@ -30,9 +42,9 @@ button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 4px solid currentColor; outline-offset: 3px; }
 [hidden] { display: none !important; }
 
-/* Christmas decoration from christmas.js */
-.lights, .landscape { position: absolute; left: 0; pointer-events: none; }
-.lights { top: 0; }
+/* Decoration from decor.js */
+.lights, .landscape, .night { position: absolute; left: 0; pointer-events: none; }
+.lights, .night { top: 0; }
 .landscape { bottom: 0; overflow: visible; }
 .bulb { animation: twinkle 3s ease-in-out infinite; }
 @keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }

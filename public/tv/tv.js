@@ -1,4 +1,4 @@
-import { landscape, lights, snowCap } from '/shared/christmas.js';
+import { landscape, lights, snowCap } from '/shared/decor.js';
 import { avatarSvg } from '/shared/faces.js';
 import { connect } from '/shared/live.js';
 import { garble, SABOTAGES, SHIELD } from '/shared/sabotage.js';

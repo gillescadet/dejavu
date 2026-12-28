@@ -1,11 +1,17 @@
 import { stayAwake } from '/shared/awake.js';
-import { landscape, lights } from '/shared/christmas.js';
+import { landscape, lights, night } from '/shared/decor.js';
+import { KINDS, TOPICS } from '/shared/kinds.js';
 import { connect } from '/shared/live.js';
 import { garble, isGarbled, SABOTAGES, SHIELD } from '/shared/sabotage.js';
+import { themeOf } from '/shared/theme.js';
+import { playMessage, Plays } from '/phone/plays.js';
+import { loadWorld } from '/phone/worldmap.js';
 
 const $ = (id) => document.getElementById(id);
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th'}`;
+
+const theme = themeOf(document.documentElement.dataset.theme);
 
 // The link in the QR code is the player's whole identity. Nothing is stored on the phone,
 // so scanning the code again always works, even on another phone or a new network.
@@ -17,7 +23,7 @@ let live = null;
 const VOTE_COLORS = ['#FFD84D', '#FF9A3C', '#FF9EC4', '#A9DDF7']; // the same on the TV
 const JOKERS = {
   double: ['Double', 'Everything you win in the next round counts twice.', 'Next round × 2'],
-  whisper: ['Whisper', 'Secret clues for a whole round. Your right answer is then worth half.', 'Clues, for half'],
+  whisper: ['Whisper', 'Secret help for a whole round. A right answer is then worth half.', 'Secret help'],
   sabotage: ['Sabotage', 'Play a trick on a rival for a whole round. Or raise a shield: tricks bounce back!', 'Trick a rival'],
 };
 
@@ -25,10 +31,13 @@ let shown = ''; // what the panel says, to animate only real changes
 let noticeTimer;
 let offlineTimer = null;
 
-$('decor').innerHTML = lights(480, 3, { drop: 16, perSwag: 5 }) + landscape({ back: '#0F574F', snow: '#125F57', width: 480, height: 130, trees: [[60, 100, 0.6, '#145B53'], [420, 96, 0.75, '#145B53']] });
+$('decor').innerHTML = theme.id === 'christmas'
+  ? lights(480, 3, { drop: 16, perSwag: 5 }) + landscape({ back: '#0F574F', snow: '#125F57', width: 480, height: 130, trees: [[60, 100, 0.6, '#145B53'], [420, 96, 0.75, '#145B53']] })
+  : night({ width: 480, height: 900, stars: 80, planet: { x: 410, y: 850, r: 62, color: '#3A2F8F' }, bursts: [[70, 800, 46, '#2B4C8F'], [250, 870, 34, '#5B2F6E']] }) + lights(480, 3, { drop: 16, perSwag: 5, wire: '#2B3568' });
 
 if (token) {
   stayAwake();
+  setTimeout(() => loadWorld().catch(() => {}), 4000); // the map is ready before it is needed
   live = connect({
     token,
     // Most drops last a moment, and the player has nothing to do about them.
@@ -43,6 +52,7 @@ if (token) {
     },
     // The words go back in the box, unless the player has typed something else meanwhile.
     onLost({ type, action, text }) {
+      if (type === 'play') return; // too late to matter
       notice('That did not reach the game. Check your Wi-Fi, then try again.');
       const box = type === 'guess' ? $('guess') : action === 'answer' ? $('answer') : null;
       if (box && !box.value) box.value = text;
@@ -55,6 +65,7 @@ if (token) {
         renderInterview(message.interview);
         renderVoices(message.voices);
         renderAnswers(message.guests);
+        renderMidnight(message.midnight);
       }
       if (message.type === 'refused') notice(message.reason);
     },
@@ -66,6 +77,7 @@ if (token) {
 // ---- Actions
 
 const act = (message) => live.send(message);
+const plays = new Plays({ act, buzz });
 
 $('guessForm').onsubmit = (event) => {
   event.preventDefault();
@@ -133,7 +145,7 @@ $('answer').onkeydown = (event) => {
 
 // The questions that turn a guest into a round. Open whenever the TV does not need them.
 function renderInterview({ step, question, about, number, max, mayStop }) {
-  const tooLate = view.phase === 'leaderboard' && view.number >= view.total;
+  const tooLate = view.phase !== 'lobby' && view.number >= view.total / 2; // "Who said that?" comes in the first half
   $('interview').hidden = tooLate || !['lobby', 'waiting', 'gift', 'leaderboard'].includes(view.phase) || (step === 'done' && view.phase !== 'lobby');
   $('invite').hidden = step !== 'invite';
   $('answerForm').hidden = step !== 'asking';
@@ -148,6 +160,47 @@ function renderInterview({ step, question, about, number, max, mayStop }) {
   $('answerStop').hidden = !mayStop || !question;
 }
 
+// ---- The answer this player wants the others to find
+
+let topic = null;
+$('topics').replaceChildren(...Object.entries(TOPICS).map(([id, { icon, title }]) => {
+  const button = Object.assign(document.createElement('button'), { type: 'button', textContent: `${icon} ${title}` });
+  button.onclick = () => {
+    topic = id;
+    for (const other of $('topics').children) other.setAttribute('aria-pressed', other === button);
+    $('pickAnswer').focus();
+  };
+  return button;
+}));
+$('pickForm').onsubmit = (event) => {
+  event.preventDefault();
+  const text = $('pickAnswer').value.trim();
+  if (!topic) return notice('Tap a topic first.');
+  if (text) act({ type: 'pick', topic, text });
+};
+
+let asked = false; // to buzz once
+function renderPick() {
+  const { pick, phase } = view;
+  $('pick').hidden = !pick || phase === 'playing' || phase === 'podium';
+  if (!pick) {
+    asked = false;
+    return;
+  }
+  const when = pick.soon <= 1 ? 'the next round' : `${pick.soon} rounds from now`;
+  $('pickForm').hidden = Boolean(pick.answer);
+  $('pickDone').hidden = !pick.answer;
+  $('pickText').textContent = `Shh! In ${when}, everyone looks for something you choose. You win 20 points for each person who finds it: not too easy, not impossible.`;
+  $('pickDone').textContent = pick.answer ? `🤫 In ${when}, they look for “${pick.final ?? pick.answer}”. Not a word!` : '';
+  if (!asked && !pick.answer) {
+    asked = true;
+    topic = null;
+    $('pickAnswer').value = '';
+    for (const button of $('topics').children) button.setAttribute('aria-pressed', false);
+    buzz(200);
+  }
+}
+
 const host = (action) => act({ type: 'host', action });
 $('hostStart').onclick = () => host('start');
 $('hostContinue').onclick = () => host('continue');
@@ -158,6 +211,19 @@ $('hostReset').onclick = () => { if (confirm('Go back to the welcome page? This 
 
 $('hostQuestions').onclick = () => { if (confirm('Give everyone new questions? The answers they have given are erased.')) host('questions'); };
 $('hostMute').onclick = () => host('mute');
+$('hostMidnight').onclick = () => host('midnightNow');
+$('midnightTime').onchange = () => act({ type: 'midnight', time: $('midnightTime').value || null });
+
+// The host sets when the countdown comes, or asks for it. It never cuts a round.
+function renderMidnight(midnight) {
+  if (!midnight) return;
+  const { time, soon, done } = midnight;
+  if (document.activeElement !== $('midnightTime')) $('midnightTime').value = time ?? '';
+  const idle = ['lobby', 'podium'].includes(view.phase);
+  $('hostMidnight').hidden = idle;
+  $('hostMidnight').textContent = soon ? 'Not now' : done ? 'Midnight again' : 'Midnight now';
+  $('midnightText').textContent = soon ? 'The countdown starts right after this round.' : done ? 'Midnight has struck. Happy New Year!' : time ? `The countdown comes after the round being played at ${time}. The next round counts double.` : 'No countdown planned.';
+}
 
 $('hostVoice').onclick = () => $('voices').showModal();
 $('voicesDone').onclick = () => $('voices').close();
@@ -168,7 +234,7 @@ function renderAnswers(guests) {
   if (!guests?.length) return;
   const missing = guests.filter(({ ready }) => !ready).map(({ name }) => name);
   const count = guests.length - missing.length;
-  $('answers').textContent = missing.length ? `★ ${count} of ${guests.length} will be in “Who said that?”. No answer yet: ${missing.join(', ')}.` : `★ Everyone will be in “Who said that?”.`;
+  $('answers').textContent = missing.length ? `★ ${count} of ${guests.length} have answered. Still missing: ${missing.join(', ')}.` : '★ Everyone has answered. The four best answers get a round.';
 }
 
 function renderVoices(list) {
@@ -218,25 +284,64 @@ function render(next) {
   $('name').textContent = next.player.name;
   $('score').textContent = plural(next.player.score, 'point');
   $('clock').hidden = !playing;
-  $('guessForm').hidden = !playing || Boolean(next.vote);
+  const guessing = playing && !next.vote && !next.play && !next.choice && !next.picker?.mine;
+  const wasGuessing = !$('guessForm').hidden;
+  $('guessForm').hidden = !guessing;
   $('guess').maxLength = next.pranks?.some(({ id }) => id === 'mouse') ? 80 : 40;
-  $('ready').hidden = next.phase !== 'leaderboard' || next.ready || next.final;
+  // A number gets the keyboard of a calculator.
+  const mode = next.kind === 'number' ? 'decimal' : 'text';
+  if ($('guess').inputMode !== mode) $('guess').inputMode = mode;
+  $('ready').hidden = next.phase !== 'leaderboard' || next.ready || next.final || !next.landed;
   setSecret('whisperText', next.whisper && `Whisper: ${next.whisper}`);
-  setSecret('hintText', next.hint && `A little help from Santa: ${next.hint}`);
+  setSecret('hintText', next.hint && `${theme.hint}: ${next.hint}`);
+  document.body.dataset.midnight = next.midnight?.step ?? '';
+  renderNext();
+  renderPick();
+  renderChoice();
   renderJokers();
   renderPranks();
   renderVote();
   if ((next.phase !== 'leaderboard' || next.ready) && $('plot').open) $('plot').close();
-  if (playing && previous?.phase !== 'playing') $('guess').value = '';
+  plays.render(next); // after the pranks: a bat turns the map over
+  if (guessing && !wasGuessing) $('guess').value = '';
   showPreview();
 
-  if (playing && !next.vote) {
+  if (guessing) {
     // Only the button is blocked. Disabling the box would close the keyboard, and time is short.
     $('send').disabled = Boolean(next.refusal);
     $('guessLabel').textContent = next.refusal ? next.refusal : `${next.category?.question ?? 'What is it?'}${next.language ? ` In ${next.language}!` : ''}`;
     if (previous?.phase === 'playing' && previous.frame !== next.frame) buzz(60);
   }
-  show(...messageFor(next));
+  const message = messageFor(next);
+  $('panel').hidden = !message;
+  if (message) show(...message);
+}
+
+// What the ring has stopped on.
+function renderNext() {
+  const { next, phase } = view;
+  $('next').hidden = phase !== 'leaderboard' || !next;
+  if (!next) return;
+  const { title, color } = KINDS[next.kind];
+  $('next').style.background = color;
+  $('nextIcon').textContent = next.icon;
+  $('nextTitle').textContent = next.fighters ? `${next.fighters.map(({ name }) => name).join(' vs ')}` : next.title;
+  $('nextWho').textContent = next.fighters ? 'A fight! The others bet.' : next.picker ? `Chosen by ${next.picker.id === view.player.id ? 'you' : next.picker.name}` : next.title === title ? '' : title;
+}
+
+// Four answers, on hard subjects.
+function renderChoice() {
+  const { choice, picker } = view;
+  $('choice').hidden = !choice || Boolean(picker?.mine);
+  if ($('choice').hidden) return;
+  $('choiceTitle').textContent = choice.refusal ?? view.category?.question ?? 'Which one is it?';
+  $('choiceOptions').replaceChildren(...choice.options.map(({ id, text }, index) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: text, disabled: Boolean(choice.refusal) });
+    button.style.background = VOTE_COLORS[index];
+    button.setAttribute('aria-pressed', choice.mine === id);
+    button.onclick = () => act({ type: 'choose', option: id });
+    return button;
+  }));
 }
 
 // What a rival has done to this player, all through the round.
@@ -268,7 +373,8 @@ function renderVote() {
   $('voteQuestion').textContent = vote.question;
   $('voteQuote').textContent = vote.quote ? `“${vote.quote}”` : '';
   $('voteFaces').replaceChildren(...vote.faces.map(({ id, name }, index) => {
-    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name, disabled: id === player.id });
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name, disabled: id === player.id || id === vote.removed });
+    button.classList.toggle('removed', id === vote.removed);
     button.style.background = VOTE_COLORS[index];
     button.setAttribute('aria-pressed', vote.mine === id);
     button.onclick = () => act({ type: 'vote', target: id });
@@ -281,14 +387,22 @@ function messageFor({ phase, player, rank, playing, paused, twist, subject, resu
   if (paused) return ['Paused', 'The host has paused the game.'];
   if (phase === 'lobby') return [`You’re in, ${player.name}!`, 'Keep this page open. The game starts soon on the TV.\nTip: in your phone’s settings, let the screen stay on for 5 minutes.', 'gold'];
   if (phase === 'waiting') return ['Look at the TV', rest.briefing ? 'The host is explaining the rules.' : 'The painter is at work on the next round.', 'ice'];
+  if (phase === 'midnight') return midnightMessage(rest.midnight);
+  if (phase === 'awards') return rest.award.mine ? [`${rest.award.icon} ${rest.award.title}!`, `${rest.award.text}. Take a bow!`, 'pink'] : [`${rest.award.icon} ${rest.award.title}`, `${rest.award.player.name}! ${rest.award.text}.`, 'gold'];
   if (phase === 'gift') return giftMessage(rest.gift);
   if (phase === 'show') return ['Look at the TV!', 'The jokers are out. Is one of them for you?', 'pink'];
   if (phase === 'intro') {
+    if (rest.picker?.mine) return ['This one is yours!', 'They are looking for what you chose. Keep a straight face!', 'pink'];
+    if (rest.fighting) return ['You are fighting!', 'Stand up, and keep this phone in your hand!', 'red'];
     const [first] = rest.pranks;
     if (first) return [first.own ? 'It bounced back!' : 'You are sabotaged!', `${rest.category.title} Good luck!`, 'red'];
-    const round = rest.number === rest.total ? 'Last round!' : `Round ${rest.number} of ${rest.total}.`;
-    return [rest.category?.title ?? round, `${round} ${twist ? `Twist: ${twist.title}\n${twist.text}` : 'Eyes on the TV…'}`, rest.category?.id === 'player' ? 'pink' : 'gold'];
+    const round = rest.firstOfYear ? `The first round of ${rest.firstOfYear}: double points!` : rest.number === rest.total ? 'Last round!' : `Round ${rest.number} of ${rest.total}.`;
+    const about = [round, rest.category?.rule && `${rest.category.rule}.`, rest.rules, twist && `Twist: ${twist.title}\n${twist.text}`].filter(Boolean).join(' ');
+    return [rest.category?.title ?? round, about === round ? `${round} Eyes on the TV…` : about, rest.category?.id === 'player' ? 'pink' : 'gold'];
   }
+  if (phase === 'playing' && rest.play) return playMessage({ player, play: rest.play, kind: rest.kind });
+  if (phase === 'playing' && rest.picker?.mine) return ['Keep a straight face!', 'They are looking for what you chose. You win 20 points for each person who finds it.', 'pink'];
+  if (phase === 'playing' && rest.choice) return rest.choice.mine === null ? ['Still nobody!', `So here are four answers. The right one wins ${plural(rest.choice.value, 'point')}.`, 'pink'] : ['Got it!', 'You can still change your mind.', 'gold'];
   if (phase === 'playing' && rest.vote) return voteMessage({ subject, vote: rest.vote });
   if (phase === 'playing') return playingMessage({ guess, ...rest });
   if (phase === 'reveal') return revealMessage(result);
@@ -297,17 +411,25 @@ function messageFor({ phase, player, rank, playing, paused, twist, subject, resu
     if (rest.final) return [place, `Out of ${playing}. That was the last round, the podium is coming!`, 'gold'];
     const left = rest.total - rest.number;
     const ahead = left === 1 ? 'Only the last round to go!' : `${left} rounds to go.`;
-    return [place, `Out of ${playing}. ${ahead}\n${rest.ready ? 'Waiting for the others…' : Object.values(rest.jokers).includes('available') ? 'Want to play a joker? Do it first, then tap Ready.' : 'Tap when you are ready for the next round.'}`, rest.ready ? 'ice' : ''];
+    const what = !rest.landed ? 'The ring is choosing the next round. Look at the TV!' : rest.ready ? 'Waiting for the others…'
+      : rest.noJoker ? 'You chose the next answer, so no joker for you. Tap Ready!' : Object.values(rest.jokers).includes('available') ? 'Want to play a joker? Do it first, then tap Ready.' : 'Tap when you are ready for the next round.';
+    return [place, `Out of ${playing}. ${ahead}\n${what}`, rest.ready ? 'ice' : ''];
   }
   if (rest.played === false) return [`You’re in, ${player.name}!`, 'A game has just ended. Keep this page open: the next one starts soon.', 'gold'];
   if (rank === 1) return ['You win!', `${plural(player.score, 'point')}. Take a bow, champion!`, 'pink'];
-  return [`You finish ${ordinal(rank)}`, `${plural(player.score, 'point')}. ${rank <= 3 ? 'You are on the podium!' : 'Merry Christmas!'}`, 'gold'];
+  return [`You finish ${ordinal(rank)}`, `${plural(player.score, 'point')}. ${rank <= 3 ? 'You are on the podium!' : theme.bye}`, 'gold'];
+}
+
+function midnightMessage({ step, year }) {
+  if (step === 'soon') return ['Everybody up!', 'The new year is only seconds away. Glasses up, eyes on the TV!', 'gold'];
+  if (step === 'count') return ['Shout it!', 'Ten, nine, eight…', 'red'];
+  return [`Happy ${year}!`, 'Bonne année! Kiss somebody, hug everybody. The next round counts double!', 'pink'];
 }
 
 function giftMessage({ joker, mine, names }) {
   if (joker) return [`New joker: ${JOKERS[joker][0]}!`, `${JOKERS[joker][1]}\nYou can play it on the leaderboard, before you tap Ready.`, 'gold'];
-  if (mine) return ['Your jokers are back!', 'Santa has a soft heart. Play one on the leaderboard, before you tap Ready.', 'pink'];
-  return ['Santa has a soft heart', `${names.length > 5 ? 'Everyone but the top three' : names.join(', ')}: ${names.length > 1 ? 'their' : 'all the'} jokers are back. Watch out!`, 'ice'];
+  if (mine) return ['Your jokers are back!', `${theme.giver}. Play one on the leaderboard, before you tap Ready.`, 'pink'];
+  return [theme.giver, `${names.length > 5 ? 'Everyone but the top three' : names.join(', ')}: ${names.length > 1 ? 'their' : 'all the'} jokers are back. Watch out!`, 'ice'];
 }
 
 function voteMessage({ subject, vote }) {
@@ -321,17 +443,18 @@ function playingMessage({ guess, value, closing, category, ...rest }) {
   if (!guess?.current) {
     if (closing) return ['Time’s up!', 'Checking the last balloons…', 'ice'];
     const warm = guess?.verdict === 'warm' ? `You were warm with ${said}. ` : '';
+    if (rest.kind === 'number') return [category.question, `${warm}${category.rule}. A right answer wins ${plural(value, 'point')}, and being close wins 20.`];
     return [category?.title ?? 'What do you see?', `${warm}A right answer wins ${plural(value, 'point')}. A silly one costs 10!`];
   }
   return {
-    warm: ['You’re warm!', `${said} is close. Only you can see this.`, 'gold'],
+    warm: ['You’re warm!', `${said} is close: 20 points at least. Only you can see this.`, 'gold'],
     wrong: guess.cost ? ['Boom!', `It’s not ${said}, and the bomb costs you ${plural(guess.cost, 'point')}.`, 'red'] : ['Pop!', `It’s not ${said}. Try again on the next picture.`, 'red'],
     language: [`In ${rest.language}!`, `Quick, say ${said} again in ${rest.language}!`, 'gold'],
-    void: ['Lost in the snow', `The referee missed ${said}. Send it again!`, 'ice'],
+    void: [theme.lost, `The referee missed ${said}. Send it again!`, 'ice'],
   }[guess.verdict] ?? (closing ? ['Still flying…', `${said} has not popped. Fingers crossed!`, 'ice'] : ['Up it goes!', `${said} is flying on the TV. Will it pop?`, 'ice']);
 }
 
-function revealMessage({ answer, winner, prize, text, silly, subject, fooled, vote, gain }) {
+function revealMessage({ kind, answer, winner, prize, text, silly, subject, fooled, vote, gain, ...rest }) {
   const it = answer.replace(/^(An?|The) /, (article) => article.toLowerCase());
   const points = gain > 0 ? `You win ${plural(gain, 'point')}.` : gain < 0 ? `You lose ${plural(-gain, 'point')}.` : '';
   if (vote) {
@@ -339,28 +462,43 @@ function revealMessage({ answer, winner, prize, text, silly, subject, fooled, vo
     if (prize === 'right') return ['You knew it!', `It was ${answer}.\n${points}`, 'pink'];
     return [`It was ${answer}!`, vote.voted ? `${answer} fooled you.` : 'You did not vote this time.', 'ice'];
   }
-  const coal = silly.length ? `\n🪨 Coal for ${silly.map((guess) => `“${guess}”`).join(' and ')}: that was not a real guess.` : '';
-  if (prize === 'first') return ['You got it first!', `${answer}\n${points}${coal}`, 'pink'];
-  if (prize === 'right') return ['You got it too!', `${answer}\n${points}${coal}`, 'pink'];
-  if (prize === 'funniest') return ['Funniest answer!', `“${text}” made the jury laugh.\n${points}${coal}`, 'gold'];
-  if (coal) return ['Coal for you!', `It was ${it}.${coal}\n${points}`, 'red'];
+  if (kind === 'fight') return fightResult(rest.fight, answer, points);
+  if (kind === 'pin') return [rest.km === null ? 'No pin!' : `${rest.km.toLocaleString('en')} km away`, `${answer}\n${points || (rest.km === null ? 'Next time, tap the map.' : 'Only the three closest pins win.')}`, prize ? 'pink' : 'ice'];
+  if (kind === 'race') return [rest.rank ? `You finish ${ordinal(rest.rank)}!` : 'The race is over', `${rest.rank === 1 ? 'What a pilot!' : `${answer} wins the Great Race.`}\n${points}`, prize ? 'pink' : 'ice'];
+  if (rest.picker) return [rest.found ? `${plural(rest.found, 'person').replace('persons', 'people')} found it!` : 'Too hard!', `You chose ${it}.\n${points}`, 'pink'];
+  const dud = silly.length ? `\n${theme.dud.icon} ${theme.dud.title} for ${silly.map((guess) => `“${guess}”`).join(' and ')}: that was not a real guess.` : '';
+  if (rest.chose !== null) return [prize === 'right' ? 'Good choice!' : rest.chose ? 'Not that one!' : 'You did not choose', `${answer}\n${points}${dud}`, prize === 'right' ? 'pink' : 'ice'];
+  if (prize === 'first') return ['You got it first!', `${answer}\n${points}${dud}`, 'pink'];
+  if (prize === 'right') return ['You got it too!', `${answer}\n${points}${dud}`, 'pink'];
+  if (prize === 'closest') return ['The closest!', `${answer}\n${points}`, 'pink'];
+  if (prize === 'funniest') return ['Funniest answer!', `“${text}” made the jury laugh.\n${points}${dud}`, 'gold'];
+  if (prize === 'near') return ['So close!', `${answer}\n${points}${dud}`, 'gold'];
+  if (dud) return [`${theme.dud.title} for you!`, `It was ${it}.${dud}\n${points}`, 'red'];
   return [winner ? `${winner} got it!` : 'Nobody got it!', `${answer}\n${points}`, 'ice'];
 }
 
-// Only the jokers that have arrived, and only before tapping Ready.
+function fightResult({ fought, bet, draw, champion }, answer, points) {
+  if (fought) return [champion ? 'You win the fight!' : draw ? 'A draw!' : 'Knocked out!', champion || draw ? points : `${answer} was stronger. This time.\n${points}`, champion ? 'pink' : 'ice'];
+  return [draw ? 'A draw!' : `${answer} wins!`, points || (bet ? 'You believed in the other one.' : 'You did not bet this time.'), points ? 'pink' : 'ice'];
+}
+
+// Only the jokers that have arrived, once the ring has stopped, and before tapping Ready. Each says
+// what it will do in the round that comes.
 function renderJokers() {
-  const { jokers, phase, final, ready, nextIsVote, shielded } = view;
+  const { jokers, phase, final, ready, landed, next, shielded, noJoker } = view;
   const mine = Object.keys(JOKERS).filter((id) => jokers[id]);
-  $('jokers').hidden = !mine.length || phase !== 'leaderboard' || final || ready;
+  $('jokers').hidden = !mine.length || phase !== 'leaderboard' || final || ready || !landed || noJoker;
+  if ($('jokers').hidden) return;
   $('jokerGrid').style.setProperty('--count', mine.length);
   const played = mine.some((id) => jokers[id] === 'armed'); // one joker per round
+  const { whisper } = KINDS[next.kind];
+  const effect = { ...Object.fromEntries(Object.entries(JOKERS).map(([id, [, , text]]) => [id, text])), whisper: whisper ?? 'Not in a fight' };
   for (const id of Object.keys(JOKERS)) {
     const state = jokers[id];
-    const wasted = nextIsVote && id !== 'double'; // there is nothing to guess or to garble in a vote
     $(id).hidden = !state;
-    $(id).disabled = state !== 'available' || wasted || played;
+    $(id).disabled = state !== 'available' || played || (id === 'whisper' && !whisper);
     $(id).classList.toggle('armed', state === 'armed');
-    $(id).querySelector('small').textContent = state === 'used' ? 'Used' : state === 'armed' ? (id === 'sabotage' && shielded ? 'Shield up!' : 'Ready!') : played ? 'One per round' : wasted ? 'Not next round' : JOKERS[id][2];
+    $(id).querySelector('small').textContent = state === 'used' ? 'Used' : state === 'armed' ? (id === 'sabotage' && shielded ? 'Shield up!' : 'Ready!') : played ? 'One per round' : effect[id];
   }
 }
 
@@ -398,8 +536,8 @@ setInterval(() => {
   const left = view.paused ? view.remaining : Math.max(0, endsAt - performance.now());
   const seconds = Math.ceil(left / 1000);
   $('clockBar').style.width = `${view.duration ? (left / view.duration) * 100 : 0}%`;
-  if (view.vote) $('clockText').textContent = seconds === 0 ? 'Time’s up!' : `${plural(seconds, 'second')} to choose`;
+  if (view.vote || view.choice || view.play) $('clockText').textContent = seconds === 0 ? 'Time’s up!' : view.kind === 'race' ? plural(seconds, 'second') : `${plural(seconds, 'second')} to ${view.kind === 'pin' ? 'place your pin' : view.kind === 'fight' ? 'go' : 'choose'}`;
   else $('clockText').textContent = seconds === 0 || view.closing
     ? 'Time’s up!'
-    : view.nextValue === null ? `The answer in ${plural(seconds, 'second')}` : `Next picture in ${plural(seconds, 'second')}, worth ${view.nextValue}`;
+    : view.nextValue === null ? `The answer in ${plural(seconds, 'second')}` : view.choiceNext ? `Four answers in ${plural(seconds, 'second')}, worth ${view.nextValue}` : `Next picture in ${plural(seconds, 'second')}, worth ${view.nextValue}`;
 }, 100);
