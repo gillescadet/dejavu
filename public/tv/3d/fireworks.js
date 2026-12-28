@@ -157,7 +157,7 @@ export class Fireworks {
     this.launch(x, y, {
       size: 1.15, kind: 'ring',
       then: () => {
-        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: roundTexture(image), transparent: true, depthTest: false, depthWrite: false }));
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: roundTexture(image), color: '#D2D2D2', transparent: true, depthTest: false, depthWrite: false }));
         sprite.position.copy(this.#place(x, y));
         sprite.renderOrder = 12;
         this.group.add(sprite);
