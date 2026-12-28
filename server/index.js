@@ -32,6 +32,7 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json',
   '.jpg': 'image/jpeg',
   '.mp3': 'audio/mpeg',
@@ -46,7 +47,17 @@ class HttpError extends Error {
   }
 }
 
-const GAME_ACTIONS = new Set(['start', 'continue', 'pause', 'resume', 'skip', 'finish', 'reset']);
+const GAME_ACTIONS = new Set(['start', 'continue', 'pause', 'resume', 'skip', 'finish', 'reset', 'midnightNow']);
+
+// "21:30" -> the next time a clock shows it. Just after midnight, "23:55" means a few minutes ago.
+function nextTime(time) {
+  if (!time) return null;
+  const [hours, minutes] = time.split(':').map(Number);
+  const at = new Date();
+  at.setHours(hours, minutes, 0, 0);
+  if (Date.now() - at.getTime() > 12 * 3_600_000) at.setDate(at.getDate() + 1);
+  return at.getTime();
+}
 
 // Tests replace `ask`, `paint` and `speak`, which reach AI services.
 export async function startServer({
@@ -55,7 +66,7 @@ export async function startServer({
 }) {
   const players = new PlayerStore(dataDir);
   const media = new Media();
-  const write = createWriter({ ask, model: settings.models.writer });
+  const write = createWriter({ ask, model: settings.models.writer, checker: settings.models.checker });
   const supply = new Supply({ write, paint, archive: new Archive(dataDir), media });
   const judge = createJudge({ ask, model: settings.models.judge });
   const jury = createJury({ ask, model: settings.models.jury });
@@ -69,7 +80,7 @@ export async function startServer({
   // One line per round played, to see afterwards what worked. It names answers, so it stays on this Mac.
   game.on('played', (round) => appendFileSync(path.join(dataDir, 'results.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), ...round })}\n`));
   const host = new Host({
-    game, ask, speak, model: settings.models.host,
+    game, ask, speak, model: settings.models.host, theme: settings.theme,
     show: ({ file, ...line }) => hub.toScreens({ type: 'say', ...line, url: file && media.publish(file) }),
   });
   const interviewer = new Interviewer({
@@ -82,18 +93,29 @@ export async function startServer({
   const guestAnswers = () => players.all().map((player) => ({ name: player.name, answers: player.stories?.turns.length ?? 0, of: MAX_QUESTIONS, ready: hasAnswered(player) }));
   const name = localName();
   let listeningOn = null; // the port, kept because a closing server no longer knows it
+  // The time of the countdown, as the host typed it ("21:30"). It is kept until it is changed.
+  const partyFile = path.join(dataDir, 'party.json');
+  let midnightAt = existsSync(partyFile) ? JSON.parse(readFileSync(partyFile, 'utf8')).midnight : null;
+  function setMidnight(time) {
+    midnightAt = /^([01]\d|2[0-3]):[0-5]\d$/.test(time ?? '') ? time : null;
+    writeFileSync(partyFile, JSON.stringify({ midnight: midnightAt }));
+    game.setMidnight(nextTime(midnightAt));
+  }
+  game.setMidnight(nextTime(midnightAt));
   const isAdmin = (player) => Boolean(settings.admin) && sameName(player.name, settings.admin);
   const hub = new Hub({
     players, game,
-    extras: (player) => ({ admin: isAdmin(player), muted: host.muted, trouble: isAdmin(player) ? supply.trouble : null, guests: isAdmin(player) && game.phase === 'lobby' ? guestAnswers() : null, voices: isAdmin(player) && game.phase === 'lobby' ? speak.list?.() : null, spare: name && `${name}:${listeningOn}`, interview: interviewer.view(player) }),
+    extras: (player) => ({ admin: isAdmin(player), muted: host.muted, trouble: isAdmin(player) ? supply.trouble : null, guests: isAdmin(player) && game.phase === 'lobby' ? guestAnswers() : null, voices: isAdmin(player) && game.phase === 'lobby' ? speak.list?.() : null, spare: name && `${name}:${listeningOn}`, interview: interviewer.view(player), midnight: isAdmin(player) ? { time: midnightAt, ...game.midnight } : null }),
     isMuted: () => host.muted,
+    theme: settings.theme,
     log: (line) => console.log(`${new Date().toLocaleTimeString('en-GB')} ${line}`),
   });
 
-  function onPhoneMessage(ws, id, { type, text, target, trick, action, voice }) {
+  function onPhoneMessage(ws, id, { type, text, target, trick, action, voice, option, topic, time, ...details }) {
     const player = players.get(id);
     if (!player) return; // deleted a moment ago
     if (type === 'host' && isAdmin(player)) return onScreenMessage({ type, action });
+    if (type === 'midnight' && isAdmin(player)) return setMidnight(time);
     if (type === 'voice' && isAdmin(player)) return playVoice(voice).catch((error) => console.error(`Voice: ${error.message}`));
     if (type === 'interview') {
       if (action === 'start') interviewer.start(player);
@@ -108,6 +130,9 @@ export async function startServer({
       double: () => game.double(id),
       whisper: () => game.whisper(id),
       vote: () => game.vote(id, target),
+      choose: () => game.choose(id, option),
+      pick: () => game.pick(id, topic, text),
+      play: () => game.play(id, { option, ...details }),
       sabotage: () => game.sabotage(id, target, trick),
     };
     if (!Object.hasOwn(actions, type)) return;

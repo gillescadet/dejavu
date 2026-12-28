@@ -1,5 +1,5 @@
-// The tricks a player can play on a rival, for one whole round with pictures. The server applies
-// them; the phone uses the same code to show, while typing, what will really fly.
+// The tricks a player can play on a rival, for one whole round. The server applies them; the phone
+// uses the same code to show, while typing, what will really fly. Which ones suit which round is in kinds.js.
 // `text` tells the table what it does, `tip` tells the victim how to live with it.
 export const SABOTAGES = {
   mouse: { icon: '🐭', title: 'Hungry mouse', text: 'A mouse eats every other letter', tip: 'The mouse eats every other letter. Double them to beat it!' },
@@ -12,6 +12,7 @@ export const SABOTAGES = {
   arrow: { icon: '🏹', title: 'One arrow', text: 'One guess for the whole round', tip: 'You have one guess for the whole round. Wait for the right moment!' },
   thief: { icon: '🦝', title: 'Raccoon', text: 'Half of the points won go to the thief', tip: 'A raccoon takes half of what you win in this round.' },
   bat: { icon: '🦇', title: 'Bat', text: 'Their phone turns upside down', tip: 'Your phone lives upside down now. Like a bat.' },
+  asteroid: { icon: '☄️', title: 'Asteroid', text: 'It hits their rocket in the middle of the race', tip: 'An asteroid is looking for your rocket. Build a lead!', only: 'race' },
 };
 
 // Played on oneself: what comes after it goes back to whoever sent it.

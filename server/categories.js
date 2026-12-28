@@ -46,6 +46,13 @@ export const CATEGORIES = {
   singer: category('a singer or a band', '🎤', 'Who is it?', ['French singers', 'pop stars', 'legends of rock']),
   star: category('a movie star', '⭐', 'Who is it?', ['stars of silent and classic movies', 'French comedy', 'Hollywood']),
   champion: category('a sports star', '🏆', 'Who is it?', ['football', 'tennis', 'athletics, cycling and other sports']),
+  // What a player may choose for the others is announced by its topic only.
+  place: category('a famous place', '🌍', 'Which place is it?', ['monuments', 'cities', 'countries', 'places in nature']),
+  person: category('someone famous', '🌟', 'Who is it?', ['singers', 'movie stars', 'sports stars', 'people from history']),
+  brand: category('a famous brand', '🛍️', 'Which brand is it?', ['toys and games', 'sweets and snacks', 'cars', 'sports shoes and clothes', 'phones and computers', 'drinks', 'shops and restaurants everyone knows', 'French brands the whole world knows'], {
+    how: 'A brand that everyone uses or sees every week. Never paint its logo, its name, its mascot or its real packaging: tell it through what people do with it, where it comes from, how it was born and the world it lives in. Begin with the kind of moment or place, then who uses it, then what it is made of or famous for.',
+  }),
+
   painter: category('a painter', '🎨', 'Which painter is it?', ['painters everyone learns about at school']),
   scientist: category('a scientist or an inventor', '💡', 'Who is it?', ['scientists everyone learns about at school', 'inventors']),
   ruler: category('someone from history', '👑', 'Who is it?', ['kings and queens', 'heroes of French history', 'explorers', 'the ancient world']),
@@ -62,9 +69,20 @@ export const CATEGORIES = {
   christmas: category('something about Christmas', '🎄', 'What is it?', ['the tree', 'the table', 'traditions', 'Santa’s world']),
 };
 
-// Out of five rounds that are not about a guest, four are a puzzle and one is a classic.
-export const PUZZLES = ['cats', 'song', 'lair', 'scene', 'review', 'hybrid'];
-export const CLASSICS = ['animal', 'monument', 'city', 'country', 'nature', 'movie', 'cartoon'];
+// Picture rounds go through these families in turn, so that movies, places, brands, famous people
+// and animals all come up, and songs, which nobody finds, only now and then.
+export const FAMILIES = [
+  ['cats', 'movie', 'cartoon'],
+  ['review', 'monument', 'city', 'country', 'nature'],
+  ['brand'],
+  ['singer', 'star', 'champion', 'scientist', 'ruler', 'lair', 'toon'],
+  ['animal', 'hybrid'],
+  ['scene', 'scene', 'song'],
+];
+// A game opens with something simple.
+export const OPENINGS = ['animal', 'monument', 'movie', 'cartoon'];
+// Subjects that few people find: the phones offer four answers from the third picture on.
+export const HARD = new Set(['song', 'review', 'brand', 'singer', 'star', 'champion', 'painter', 'scientist', 'ruler', 'person']);
 
 // Shown to the host as examples, so nobody could play them fairly.
 export const SPOILED = ['Titanic', 'Aladdin', 'Yellow Submarine', 'Batman', 'Goldilocks and the Three Bears', 'The Leaning Tower of Pisa', 'A penguin and a giraffe', 'A penguin', 'The pyramids of Giza'];

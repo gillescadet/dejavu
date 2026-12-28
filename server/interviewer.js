@@ -30,9 +30,18 @@ export const QUESTIONS = [
   'What would Santa find if he looked under your bed?',
   'What would you be famous for in a hundred years?',
   'What is your worst cooking disaster?',
+  // For the new year.
+  'Which resolution will you break first?',
+  'What should be left behind in the old year?',
+  'What was your most ridiculous moment of the year?',
+  'What will you be famous for next year?',
+  'What would you put in a time capsule for the year 3000?',
+  'What will robots still not be able to do in a hundred years?',
+  'What did you spend far too much time on this year?',
+  'What would you shout if the whole world could hear you at midnight?',
 ];
 
-const SYSTEM = `You help at a family Christmas party game, on the guests' phones. A guest has just answered a funny question. An artist will paint the answer, and the others will guess who said it.
+const SYSTEM = `You help at a family party game, on the guests' phones. A guest has just answered a funny question. An artist will paint the answer, and the others will guess who said it.
 
 If the answer already gives one concrete, amusing picture, reply with the single word OK.
 If it is vague or too short to paint ("food", "nothing", "I don't know", "travel"), reply with one short, playful follow-up question that asks for the concrete detail: which one, what it looked like, what happened. At most 12 words, in the language of the answer.
