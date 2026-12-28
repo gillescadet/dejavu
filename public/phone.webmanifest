@@ -2,8 +2,8 @@
   "name": "Déjà Vu",
   "short_name": "Déjà Vu",
   "display": "standalone",
-  "background_color": "#0C4A44",
-  "theme_color": "#0C4A44",
+  "background_color": "#0B1030",
+  "theme_color": "#0B1030",
   "icons": [
     {
       "src": "/icons/phone-192.png",

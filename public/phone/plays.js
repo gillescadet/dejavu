@@ -76,6 +76,7 @@ export class Plays {
       }));
     }
     if (!fighting || step === 'bets') return;
+    $('duel').hidden = step !== 'ready' && step !== 'duel'; // between two duels, the panel says who won
     if (step !== 'duel') return this.#once(`${view.number} ${step} ${duel.number}`, () => this.#pad(step === 'ready' ? 'Get ready…' : '', step));
     this.#once(`${view.number} duel ${duel.number}`, () => {
       if (done) return this.#pad('Done!', 'wait');

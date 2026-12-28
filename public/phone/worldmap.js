@@ -12,7 +12,12 @@ let world; // the coastlines, loaded once
 export function loadWorld() {
   world ??= fetch('/shared/world.json').then((response) => response.json()).then(({ land, borders }) => {
     const trace = (path, points, close) => {
-      for (let i = 0; i < points.length; i += 2) path[i ? 'lineTo' : 'moveTo']((points[i] + 180) / 360, mercator(Math.max(-84, Math.min(84, points[i + 1]))));
+      let turn = 0; // a coast that crosses the date line goes on outside the map: see #draw
+      for (let i = 0; i < points.length; i += 2) {
+        const jump = i ? points[i] - points[i - 2] : 0;
+        if (Math.abs(jump) > 180) turn -= Math.sign(jump);
+        path[i ? 'lineTo' : 'moveTo']((points[i] + 180) / 360 + turn, mercator(Math.max(-84, Math.min(84, points[i + 1]))));
+      }
       if (close) path.closePath();
     };
     const shapes = { land: new Path2D(), borders: new Path2D() };
@@ -161,13 +166,15 @@ export class WorldMap {
     c.fillRect(0, 0, width, height);
     if (!this.#shapes) return;
     const scale = width * this.#view.zoom;
-    c.setTransform(ratio * scale, 0, 0, ratio * scale, ratio * (width / 2 - this.#view.x * scale), ratio * (height / 2 - this.#view.y * scale));
     c.lineJoin = 'round';
     c.fillStyle = '#7CF0B2';
-    c.fill(this.#shapes.land, 'evenodd');
     c.lineWidth = 0.8 / scale;
     c.strokeStyle = 'rgb(11 16 48 / .55)';
-    c.stroke(this.#shapes.borders);
+    for (const turn of [-1, 0, 1]) { // the same world on both sides, for the lands that cross the date line
+      c.setTransform(ratio * scale, 0, 0, ratio * scale, ratio * (width / 2 + (turn - this.#view.x) * scale), ratio * (height / 2 - this.#view.y * scale));
+      c.fill(this.#shapes.land, 'evenodd');
+      c.stroke(this.#shapes.borders);
+    }
     if (!this.#pin) return;
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     const x = width / 2 + ((this.#pin.lon + 180) / 360 - this.#view.x) * scale;

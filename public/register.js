@@ -1,4 +1,4 @@
-import { landscape, lights } from '/shared/decor.js';
+import { landscape, lights, night } from '/shared/decor.js';
 import { avatarSvg, randomAvatar } from '/shared/faces.js';
 import { connect } from '/shared/live.js';
 import { fitStage } from '/shared/stage.js';
@@ -18,7 +18,9 @@ let card = null; // whose code is on show: { id, name, svg }
 let guests = [];
 
 fitStage($('stage'));
-$('decor').innerHTML = lights(1280, 5) + landscape({ back: '#D94A60', height: 110 });
+$('decor').innerHTML = document.documentElement.dataset.theme === 'christmas'
+  ? lights(1280, 5) + landscape({ back: '#D94A60', height: 110 })
+  : night({ height: 530, stars: 70, planet: { x: 905, y: 470, r: 46 }, bursts: [[420, 92, 46, '#8FE4FF'], [870, 96, 60, '#FF8CC0'], [30, 440, 40, '#FFD36B']] }) + lights(1280, 5);
 render();
 startCamera();
 connect({
@@ -206,24 +208,24 @@ function renderCard() {
   $('qr').dataset.id = card.id;
   const { connected, interviewed } = guests.find(({ id }) => id === card.id) ?? {};
   $('cardTitle').textContent = `${card.name}’s code`;
-  $('cardText').textContent = !connected ? 'Scan it with your phone to play' : interviewed ? 'Connected, and one round will be about you!' : 'Connected. Answer the questions on your phone to get your own round';
+  $('cardText').textContent = !connected ? 'Scan it with your phone to play' : interviewed ? 'Connected! One of your answers may come up on the TV' : 'Connected. Now answer the questions on your phone';
 }
 
 function renderGuests() {
   $('footerText').textContent = guests.length ? 'Lost your code? Click your face to see it again' : 'Nobody here yet. Who goes first?';
   const note = (className, textContent) => Object.assign(document.createElement('small'), { className, textContent });
   const count = (check) => `${guests.filter(check).length} of ${guests.length}`;
-  if (guests.length) $('footerText').append(note('phones', `${count(({ connected }) => connected)} phones connected`), note('rounds', `${count(({ interviewed }) => interviewed)} get their own round`));
+  if (guests.length) $('footerText').append(note('phones', `${count(({ connected }) => connected)} phones connected`), note('rounds', `${count(({ interviewed }) => interviewed)} have answered`));
   const [columns, face, name] = guests.length <= 5 ? [5, 96, 20] : guests.length <= 9 ? [9, 72, 17] : [10, 54, 14];
   $('guests').style.cssText = `--columns: ${columns}; --face: ${face}px; --name: ${name}px`;
   $('guests').replaceChildren(...guests.map((guest) => {
     const button = Object.assign(document.createElement('button'), { type: 'button' });
-    button.setAttribute('aria-label', `Show ${guest.name}’s code. Phone ${guest.connected ? 'connected' : 'not connected'}. ${guest.answers ?? 0} answers. ${guest.interviewed ? 'One round will be about them.' : 'No round about them yet.'}`);
+    button.setAttribute('aria-label', `Show ${guest.name}’s code. Phone ${guest.connected ? 'connected' : 'not connected'}. ${guest.answers ?? 0} answers. ${guest.interviewed ? 'One of them may come up in the game.' : ''}`);
     button.onclick = () => showCode(guest.id).catch((error) => showError(error.message));
     const portrait = Object.assign(document.createElement('span'), { className: 'portrait' });
     if (guest.hasSelfie) portrait.append(Object.assign(new Image(), { src: `/api/players/${guest.id}/selfie?v=${guest.faceVersion}`, alt: '' }));
     else portrait.innerHTML = avatarSvg(guest.avatar);
-    // How many questions they have answered. A star: one round will be about them.
+    // How many questions they have answered. A star: they are in the running for “Who said that?”.
     portrait.append(Object.assign(document.createElement('b'), { className: guest.interviewed ? 'answers star' : 'answers', textContent: guest.interviewed ? `★ ${guest.answers ?? ''}` : `${guest.answers}/${guest.questions}` }));
     button.append(portrait, Object.assign(document.createElement('span'), { className: 'guest-name', textContent: guest.name }));
     const item = document.createElement('li');

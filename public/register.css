@@ -1,4 +1,6 @@
-body, .stage { background: var(--cranberry-deep); color: #FFFFFF; }
+body, .stage { background: var(--wall); color: #FFFFFF; }
+:root { --wall: var(--cranberry-deep); --floor: var(--spruce); --action: var(--spruce); --on-action: #FFFFFF; }
+[data-theme=newyear] { --wall: #1A1147; --floor: #0B1030; --action: var(--lemon); --on-action: var(--ink-warm); }
 
 .face { position: absolute; left: 64px; top: 34px; width: 330px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .balloon { position: relative; width: 330px; height: 400px; zoom: .88; }
@@ -16,7 +18,7 @@ body, .stage { background: var(--cranberry-deep); color: #FFFFFF; }
 h1 { margin-bottom: 12px; font-size: 60px; color: var(--lemon); }
 label { font-size: 20px; font-weight: 800; }
 input { width: 100%; height: 68px; padding: 0 22px; border: 0; border-radius: 24px; background: #FFFFFF; color: var(--ink-warm); font: 700 28px Figtree, sans-serif; }
-.primary { margin-top: 6px; height: 72px; border-radius: 36px; background: var(--spruce); color: #FFFFFF; font: 400 30px var(--display); }
+.primary { margin-top: 6px; height: 72px; border-radius: 36px; background: var(--action); color: var(--on-action); font: 400 30px var(--display); }
 input:focus-visible, .primary:focus-visible { outline-color: var(--lemon); }
 #error { min-height: 48px; font-size: 19px; font-weight: 800; line-height: 1.25; }
 
@@ -28,7 +30,7 @@ input:focus-visible, .primary:focus-visible { outline-color: var(--lemon); }
 .card p { margin-top: 6px; font-size: 19px; font-weight: 700; line-height: 1.3; }
 
 #cardActions { margin-top: 12px; display: flex; justify-content: center; gap: 10px; }
-#cardActions button { height: 40px; padding: 0 18px; border-radius: 20px; background: var(--spruce); color: #FFFFFF; font-size: 16px; }
+#cardActions button { height: 40px; padding: 0 18px; border-radius: 20px; background: var(--action); color: var(--on-action); font-size: 16px; }
 #cardActions #remove { background: transparent; color: var(--cranberry-deep); border: 2px solid var(--cranberry-deep); }
 
 dialog { width: 460px; padding: 32px; border: 0; border-radius: 40px; background: #FFFFFF; color: var(--ink-warm); }
@@ -39,17 +41,17 @@ dialog p { font-size: 18px; font-weight: 700; line-height: 1.3; }
 dialog input { border: 3px solid var(--spruce); }
 #removalError:empty { display: none; }
 .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.buttons button { height: 60px; border-radius: 30px; background: var(--spruce); color: #FFFFFF; font: 400 24px var(--display); }
-.buttons #confirmRemoval { background: var(--cranberry-deep); }
+.buttons button { height: 60px; border-radius: 30px; background: var(--action); color: var(--on-action); font: 400 24px var(--display); }
+.buttons #confirmRemoval { background: var(--cranberry-deep); color: #FFFFFF; }
 
 #decor .landscape { bottom: 176px; }
-footer { position: absolute; left: 0; right: 0; bottom: 0; height: 190px; padding: 0 64px; background: var(--spruce); color: #FFFFFF; display: flex; align-items: center; gap: 40px; }
+footer { position: absolute; left: 0; right: 0; bottom: 0; height: 190px; padding: 0 64px; background: var(--floor); color: #FFFFFF; display: flex; align-items: center; gap: 40px; }
 footer p { flex: 0 0 260px; font-size: 24px; font-weight: 800; line-height: 1.25; }
 #guests { flex: 1; max-height: 182px; margin: 0; padding: 4px; overflow-y: auto; list-style: none; display: grid; gap: 6px 12px; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
 #guests button { width: 100%; padding: 2px; border-radius: 16px; font-size: var(--name); }
 .portrait { position: relative; display: block; width: var(--face); height: var(--face); margin: 0 auto 4px; }
 .portrait img, .portrait svg { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-.portrait::after { content: ''; position: absolute; right: 0; bottom: 0; width: 28%; height: 28%; border: 3px solid var(--spruce); border-radius: 50%; background: #8A9A97; }
+.portrait::after { content: ''; position: absolute; right: 0; bottom: 0; width: 28%; height: 28%; border: 3px solid var(--floor); border-radius: 50%; background: #8A9A97; }
 .connected .portrait::after { background: #2FB66A url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5L9 14L15 6.5' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain; }
 #guests li:not(.connected) .portrait :is(img, svg) { opacity: .5; }
 .answers { position: absolute; left: -12%; top: -6%; min-width: 30px; padding: 2px 6px; border-radius: 11px; background: #DCE5E3; color: #14201E; font: 800 12px/1.25 Figtree, sans-serif; white-space: nowrap; }

@@ -5,8 +5,8 @@
   "name": "Déjà Vu TV",
   "short_name": "Déjà Vu",
   "display": "fullscreen",
-  "background_color": "#0C4A44",
-  "theme_color": "#0C4A44",
+  "background_color": "#0B1030",
+  "theme_color": "#0B1030",
   "icons": [
     {
       "src": "/icons/tv-192.png",

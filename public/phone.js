@@ -187,7 +187,7 @@ function renderPick() {
     asked = false;
     return;
   }
-  const when = pick.soon <= 1 ? 'the next round' : `${pick.soon} rounds from now`;
+  const when = pick.soon <= 1 ? 'the next round' : `${pick.soon} rounds`;
   $('pickForm').hidden = Boolean(pick.answer);
   $('pickDone').hidden = !pick.answer;
   $('pickText').textContent = `Shh! In ${when}, everyone looks for something you choose. You win 20 points for each person who finds it: not too easy, not impossible.`;
