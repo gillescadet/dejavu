@@ -75,7 +75,7 @@ figcaption { font: 400 40px/1.05 var(--display); }
 .intro.on .over { animation: rise .6s .3s backwards; }
 .arrival { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .intro.on .arrival { animation: slam .7s 1.7s backwards; }
-.intro .icon { font-size: 130px; line-height: 1.15; filter: drop-shadow(0 0 30px rgb(255 255 255 / .35)); }
+.intro .icon { font-size: 112px; line-height: 1.15; filter: drop-shadow(0 0 30px rgb(255 255 255 / .35)); }
 .intro h1 { color: var(--lemon); text-wrap: balance; }
 #introNote { font-size: 32px; font-weight: 800; text-shadow: 0 2px 12px #05071A; }
 #introNote:empty { display: none; }
@@ -120,10 +120,10 @@ figcaption { font: 400 40px/1.05 var(--display); }
 #options li { display: grid; place-items: center; height: 76px; padding: 0 16px; border-radius: 24px; color: var(--ink); font-size: 28px; font-weight: 800; line-height: 1.05; text-align: center; text-wrap: balance; }
 #options li.wrong { opacity: .28; }
 #options li.right { outline: 6px solid #FFFFFF; animation: swell .5s; }
-.status { position: absolute; left: 237px; top: 574px; width: 806px; display: flex; align-items: center; justify-content: space-between; }
-.status p { width: 240px; font-size: 22px; font-weight: 800; line-height: 1.25; white-space: pre-line; text-shadow: 0 2px 10px #05071A; }
+.status { position: absolute; left: 262px; top: 580px; width: 756px; height: 80px; padding: 0 26px; border-radius: 34px; background: var(--glass); display: flex; align-items: center; justify-content: space-between; }
+.status p { width: 210px; font-size: 20px; font-weight: 800; line-height: 1.25; white-space: pre-line; text-shadow: 0 2px 10px #05071A; }
 .status p:last-child { text-align: right; }
-.status h1 { font-size: 66px; color: var(--lemon); white-space: nowrap; }
+.status h1 { font-size: 60px; color: var(--lemon); white-space: nowrap; }
 .status h1.bump { animation: swell .5s; }
 
 .balloon { position: absolute; left: 0; top: 0; width: var(--w); color: var(--ink); will-change: transform; }
@@ -182,8 +182,8 @@ figcaption { font: 400 40px/1.05 var(--display); }
 #raceClock { position: absolute; right: 36px; top: 26px; font: 400 84px/1 var(--display); text-shadow: 0 0 30px #05071A; }
 #raceClock.hurry { color: #FF5A6E; animation: talk .5s infinite alternate; }
 #resultList { left: 30px; top: 158px; width: 430px; padding: 14px 18px; }
-.result.on #resultList li { animation: rise .5s backwards; animation-delay: calc(3.6s + var(--i) * .12s); }
-.result.quick.on #resultList li { animation-delay: calc(.4s + var(--i) * .12s); }
+.result.on #resultList li { animation: rise .5s backwards; animation-delay: calc(var(--late) + .4s + var(--i) * .12s); }
+.result.on #resultList { animation: rise .5s var(--late, .1s) backwards; }
 #resultList li { height: 58px; font-size: 25px; }
 #resultList li:first-child { color: var(--lemon); }
 #resultList b { width: 32px; font: 400 26px/1 var(--display); text-align: center; }
@@ -252,11 +252,11 @@ figcaption { font: 400 40px/1.05 var(--display); }
 .win figure { position: absolute; left: 610px; bottom: 100px; margin: 0; }
 .win.on figure { animation: rise .7s .7s backwards; }
 .win figure img { display: block; width: 384px; height: 256px; border: 8px solid #FFFFFF; border-radius: 40px; }
-.win figcaption { position: absolute; left: 24px; bottom: -24px; width: max-content; max-width: 560px; padding: 9px 24px 13px; border-radius: 28px; background: var(--lemon); color: var(--ink-warm); text-shadow: none; }
+.win figcaption { position: absolute; left: 24px; bottom: -24px; width: max-content; max-width: 590px; padding: 9px 24px 13px; border-radius: 28px; background: var(--lemon); color: var(--ink-warm); text-shadow: none; }
 
 /* What else was won: near misses, the closest number, whoever chose the answer, a raccoon. */
 .notes { position: absolute; display: flex; gap: 10px; }
-.win .notes { left: 1022px; bottom: 112px; width: 230px; flex-direction: column; justify-content: flex-end; }
+.win .notes { left: 1022px; bottom: 168px; width: 230px; flex-direction: column; justify-content: flex-end; }
 .nobody .notes { left: 60px; right: 60px; top: 596px; justify-content: center; }
 .note { padding: 9px 16px 11px; border-radius: 24px; background: var(--glass); border: 2px solid rgb(255 255 255 / .16); font-size: 19px; font-weight: 800; line-height: 1.15; }
 .scene.on .note { animation: rise .5s 1.4s backwards; }
@@ -308,10 +308,11 @@ figcaption { font: 400 40px/1.05 var(--display); }
 .leaderboard h1 { position: absolute; left: 44px; top: 44px; width: 780px; font-size: 56px; white-space: nowrap; color: var(--lemon); }
 #spinTitle { position: absolute; left: 0; right: 0; top: 46px; text-align: center; font-size: 84px; color: var(--lemon); opacity: 0; transition: opacity .4s; }
 .spinning #spinTitle { opacity: 1; }
-#boardNext { position: absolute; z-index: 3; right: 36px; top: 24px; width: 420px; min-height: 92px; padding: 12px 20px 14px 92px; font-size: 21px; font-weight: 800; line-height: 1.2; }
+#boardSide { position: absolute; z-index: 3; right: 36px; top: 20px; width: 470px; display: flex; flex-direction: column; gap: 8px; }
+#boardNext { position: relative; min-height: 92px; padding: 12px 20px 14px 92px; font-size: 21px; font-weight: 800; line-height: 1.2; }
 #boardNext i { position: absolute; left: 20px; top: 50%; translate: 0 -50%; font: 54px/1.2 sans-serif; }
-#boardNext strong { display: block; font: 400 31px/1.1 var(--display); color: var(--lemon); }
-#boardStatus { position: absolute; z-index: 3; right: 44px; top: 128px; width: 412px; text-align: right; font-size: 21px; font-weight: 800; line-height: 1.25; white-space: pre-line; text-shadow: 0 2px 10px #05071A; }
+#boardNext strong { display: block; font: 400 28px/1.15 var(--display); color: var(--lemon); }
+#boardStatus { padding-right: 8px; text-align: right; font-size: 21px; font-weight: 800; line-height: 1.25; white-space: pre-line; text-shadow: 0 2px 10px #05071A; }
 .tick { position: absolute; z-index: 2; right: 0; top: 0; width: 34%; height: 34%; border-radius: 50%; background: #16A46B; border: 3px solid #FFFFFF; display: none; place-items: center; }
 .tick svg { width: 62%; height: 62%; }
 .is-ready > .tick, .is-ready > .face > .tick { display: grid; animation: swell .45s cubic-bezier(.2, .9, .3, 1.4); }
@@ -323,15 +324,16 @@ figcaption { font: 400 40px/1.05 var(--display); }
 .column .name { padding: 0 6px; font-size: 24px; font-weight: 800; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .column .score { font: 400 48px/1.1 var(--display); }
 .column .gain { font-size: 20px; font-weight: 800; }
-#others { position: absolute; right: 36px; top: 186px; width: 300px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
-#others li { position: relative; display: flex; align-items: center; gap: 10px; height: 35px; padding: 0 16px 0 4px; border-radius: 18px; background: var(--glass); border: 2px solid rgb(255 255 255 / .16); font-size: 19px; font-weight: 800; }
+#others { position: absolute; right: 36px; top: 206px; width: 300px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+#others li { position: relative; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 16px 0 4px; border-radius: 18px; background: var(--glass); border: 2px solid rgb(255 255 255 / .16); font-size: 19px; font-weight: 800; }
 #others .face { flex: none; width: 28px; height: 28px; }
 #others .tick { left: 20px; right: auto; top: 14px; width: 18px; height: 18px; border-width: 1px; }
 #others .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- The show: jokers played before the next round */
 #show { position: absolute; inset: 0; z-index: 5; text-align: center; animation: appear .4s; }
-.leaderboard:has(#show:not([hidden])) #board { opacity: .12; }
+.leaderboard:has(#show:not([hidden])) #board { opacity: .14; }
+.leaderboard:has(#show:not([hidden])) :is(#boardTitle, #boardSide) { visibility: hidden; }
 #showTitle { position: absolute; left: 30px; right: 30px; top: 40px; height: 92px; display: grid; place-items: center; font: 400 84px/1 var(--display); color: var(--lemon); white-space: nowrap; }
 #showText { position: absolute; left: 60px; right: 60px; bottom: 74px; font-size: 38px; font-weight: 800; line-height: 1.2; text-wrap: balance; text-shadow: 0 2px 14px #05071A; }
 .actor { position: absolute; width: var(--size); }
@@ -379,7 +381,7 @@ figcaption { font: 400 40px/1.05 var(--display); }
 /* ---- Above every scene */
 #fx { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
 #caption, #toast { position: absolute; left: 50%; z-index: 11; width: max-content; max-width: 1080px; transform: translate(-50%, 30px); opacity: 0; transition: transform .3s, opacity .3s; pointer-events: none; text-align: center; font-weight: 800; }
-#caption { bottom: 7px; padding: 9px 28px; border-radius: 28px; background: #FFFFFF; color: var(--ink); font-size: 22px; line-height: 1.15; text-wrap: balance; }
+#caption { bottom: 7px; max-width: 800px; padding: 9px 28px; border-radius: 28px; background: #FFFFFF; color: var(--ink); font-size: 22px; line-height: 1.15; text-wrap: balance; }
 .vote.on ~ #caption { left: 356px; max-width: 640px; font-size: 20px; } /* the result is on the right */
 .leaderboard.on:not(.spinning) ~ #caption { bottom: auto; top: 112px; left: 44px; max-width: 740px; transform: none; text-align: left; }
 #toast { top: 40px; padding: 14px 32px; border-radius: 36px; background: var(--cranberry-deep); font-size: 32px; }

@@ -875,7 +875,10 @@ test('the race: right answers move a rocket, wrong ones slide it back, and the f
   const { game, score, toRound } = table(['Léa', 'Tom', 'Zoé'], { overrides: { rounds: 1 }, rounds: { 1: { kind: 'race' } } });
   await toRound();
   assert.equal(game.play('Léa', { number: 0, option: 0 }), 'Wait for the start!');
+  const sent = [];
+  game.on('change', () => sent.push(game.tvView().play?.step));
   await pass(6000);
+  assert.equal(sent.at(-1), 'run', 'the screens are told that the race has started');
   const answer = async (id, good) => {
     const { question, boost } = game.phoneView(id).play;
     assert.equal(question.right, undefined);

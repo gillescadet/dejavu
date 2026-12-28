@@ -164,7 +164,7 @@ function render(next) {
     effects.clear();
     $('caption').classList.remove('on');
   }
-  fly(previous);
+  try { fly(previous); } catch (error) { console.error('The sky stumbled:', error); } // the game goes on without it
   SCENES[next.phase](previous);
   updateMusic();
 }

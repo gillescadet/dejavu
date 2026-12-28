@@ -215,7 +215,7 @@ export class Galaxy {
   // ---- The game
 
   prepare(total) {
-    this.#planets.build(Math.max(1, total));
+    this.#planets.build(Math.max(2, total)); // a road needs two ends
   }
 
   // Lights up the planets already visited, and the one the game is on.

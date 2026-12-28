@@ -86,7 +86,7 @@ function buildLeaderboard() {
     const column = make('div', 'column');
     const bar = make('div', 'bar');
     const score = make('div', 'score', row.score - row.gain);
-    const gain = row.gain > 0 ? `+${row.gain}` : row.gain < 0 ? `−${-row.gain}` : row.guessed ? 'No change' : 'No guess';
+    const gain = row.gain > 0 ? `+${row.gain}` : row.gain < 0 ? `−${-row.gain}` : row.guessed || ['pin', 'fight', 'race'].includes(view.kind) ? 'No change' : 'No guess';
     bar.append(make('div', 'name', row.name), score, make('div', 'gain', gain));
     bar.insertAdjacentHTML('afterbegin', snow());
     const portrait = make('div', 'portrait');

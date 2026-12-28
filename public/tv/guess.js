@@ -23,7 +23,7 @@ const ring = buildRing();
 let lastTick = null;
 $('winner').insertAdjacentHTML('beforeend', `<svg aria-hidden="true" viewBox="0 0 520 580" style="left: 14px; top: -19px; width: 392px; height: 437px">${HATS[theme.id]}</svg>`);
 
-const roundLine = () => (view.final ? 'Last round, double points' : view.firstOfYear ? `First round of ${view.firstOfYear}, double points` : `Round ${view.number} of ${view.total}`);
+const roundLine = () => (view.final ? 'Last round, ×2' : view.firstOfYear ? `First of ${view.firstOfYear}, ×2` : `Round ${view.number} of ${view.total}`);
 
 // The round timer: lights around the picture, one colour per picture, going out one by one.
 function buildRing() {
@@ -275,7 +275,7 @@ async function renderUnmask() {
   card(subject.id).classList.add('guilty');
   writeTitle(`It was ${subject.name}!`);
   const lines = [
-    finders.length ? `${plural(finders.length, 'player')} got it: +${Math.min(...finders.map(({ points }) => points))} each` : 'Nobody got it!',
+    finders.length === 1 ? `${finders[0].name} got it: +${finders[0].points}` : finders.length ? `${finders.length} players got it: +${Math.min(...finders.map(({ points }) => points))} each` : 'Nobody got it!',
     subject.fooled ? `${subject.name} fooled ${subject.fooled}: +${subject.points}` : `${subject.name} fooled nobody`,
   ];
   $('voteResult').textContent = lines.join('\n');
@@ -435,7 +435,7 @@ async function renderPrizes() {
   if (silly.length) {
     const naughty = [...new Set(silly.map(({ id }) => id))];
     const names = naughty.map((id) => findPlayer(id).name);
-    box.append(prizeCard('coal', `${theme.dud.title}: −10`, theme.dud.icon, naughty.slice(0, 1).map((id) => face(findPlayer(id))), silly.slice(0, 2).map(({ text }) => `“${text}”`).join(', ') + (silly.length > 2 ? '…' : ''), `${names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(' and ')}`));
+    box.append(prizeCard('coal', `${theme.dud.title}: −10`, theme.dud.icon, naughty.slice(0, 1).map((id) => face(findPlayer(id))), [...new Set(silly.map(({ text }) => `“${text}”`))].slice(0, 2).join(', '), `${names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(' and ')}`));
   }
   await wait(900); // after the scene has opened
   for (const card of [...box.children]) {

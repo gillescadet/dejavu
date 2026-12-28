@@ -47,7 +47,7 @@ export class Fireworks {
           vec3 place = position + aSpeed * (1.0 - exp(-2.1 * age)) / 2.1;
           place.y -= aLife.w * age * age;
           float twinkle = share > 0.55 ? 0.55 + 0.45 * sin(age * 38.0 + position.x * 9.0 + aSpeed.y * 7.0) : 1.0;
-          vColor = vec4(mix(aColor, vec3(1.0), smoothstep(0.12, 0.0, share)), (1.0 - share * share) * twinkle);
+          vColor = vec4(mix(aColor, vec3(1.0), smoothstep(0.12, 0.0, share)), (1.0 - share * share) * twinkle * smoothstep(0.0, 0.16, age)); // dim while all together, or the start is a white hole
           vec4 view = modelViewMatrix * vec4(place, 1.0);
           gl_Position = projectionMatrix * view;
           gl_PointSize = aLife.z * uScale * (1.0 - share * 0.45) * (60.0 / -view.z);

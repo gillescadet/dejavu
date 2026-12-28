@@ -59,7 +59,6 @@ async function showPins(result) {
   sky.world.dropPins({ target, pins: people, name: result.answer });
   const late = sky.ready ? 0.9 + pins.length * Math.min(0.42, 2.6 / Math.max(1, pins.length)) : 0.2;
   $('result').style.setProperty('--late', `${late}s`);
-  $('result').classList.remove('quick');
   const [first] = pins;
   $('resultOver').textContent = result.answer;
   $('resultTitle').textContent = first ? `${first.name} is ${first.km < 10 ? 'spot on!' : 'the closest!'}` : 'Nobody dared!';
@@ -119,7 +118,6 @@ function showArrivals(result) {
   const { ranking } = result.race;
   const [first] = ranking;
   $('result').style.setProperty('--late', '.1s');
-  $('result').classList.add('quick');
   $('resultOver').textContent = 'The Great Race';
   $('resultTitle').textContent = first?.right ? `${first.name} wins the race!` : 'Nobody left the ground!';
   fillList(ranking.map((one) => ({ ...one, detail: plural(one.right, 'right answer') })), result.finders);
@@ -168,7 +166,7 @@ function renderFight() {
   if (step === 'ready') {
     write(duel.icon, duel.title, duel.text);
     if (!$('duelBody').childElementCount) {
-      $('duelBody').append(make('span', '', duel.sudden ? 'Sudden death!' : `Duel ${duel.number}`));
+      $('duelBody').append(make('span', '', duel.sudden ? 'Sudden death!' : `Duel ${duel.number + 1}`));
       sound.slam();
     }
   }
@@ -248,7 +246,7 @@ export function renderMidnight() {
   $('midnightCount').textContent = step === 'soon' ? 'It’s nearly midnight' : step === 'party' ? theme.bye.replace('Merry Christmas', 'Happy New Year') : '10';
   $('midnightText').textContent = step === 'soon' ? 'Phones down, glasses up. Count with us!' : step === 'party' ? `The first round of ${year} counts double` : '';
   if (step === 'soon') sound.drumroll(6);
-  sky.celebrate(step === 'party' ? 5 : 0);
+  sky.celebrate(0);
   if (step === 'party') party(year);
 }
 
@@ -259,7 +257,8 @@ async function party(year) {
   effects.burst(640, 260, 260);
   const people = [...view.players].sort(() => Math.random() - 0.5);
   const images = (await Promise.all(people.map(faceImage))).filter(Boolean);
-  await wait(3200);
+  await wait(3200); // the year has the sky for itself first
+  if (showing === 'party') sky.celebrate(5);
   for (const [index, image] of images.entries()) {
     if (showing !== 'party') return;
     // Left and right in turn, at different heights, so that they do not hide each other.

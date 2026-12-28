@@ -67,6 +67,7 @@ export class WorldStage {
   #later = [];
   #time = 0;
   #rockets = new Map();
+  #shift = 0;
 
   constructor() {
     this.scene.background = new THREE.Color('#060922');
@@ -144,7 +145,7 @@ export class WorldStage {
   // The empty map, while everyone looks for the place.
   waitForPins() {
     this.#open();
-    this.#view = { place: new THREE.Vector3(0, 46, 50), look: new THREE.Vector3(0, 0, 6), aim: null };
+    this.#view = { place: new THREE.Vector3(0, 46, 50), look: new THREE.Vector3(0, 0, 6), aim: null, shift: 0 };
     this.camera.position.copy(this.#view.place);
     this.#tick = (dt, time) => { this.#view.place.set(Math.sin(time * 0.12) * 12, 46, 50); };
   }
@@ -177,6 +178,7 @@ export class WorldStage {
       const middle = near.reduce((sum, one) => sum.add(one), place.clone().multiplyScalar(2)).divideScalar(near.length + 2);
       this.#tick = (dt, time) => { this.#view.place.set(middle.x + Math.sin(time * 0.25) * 4, distance * 0.62, middle.z + distance * 0.72); };
       this.#view.aim = middle.setY(2);
+      this.#view.shift = 0.13; // the list of the players covers the left
     });
   }
 
@@ -338,6 +340,9 @@ export class WorldStage {
     if (aim) for (const axis of ['x', 'y', 'z']) look[axis] = damp(look[axis], aim[axis], 1.7, dt);
     for (const axis of ['x', 'y', 'z']) this.camera.position[axis] = damp(this.camera.position[axis], place[axis], 1.5, dt);
     this.camera.lookAt(look);
+    this.#shift = damp(this.#shift, this.#view.shift ?? 0, 1.7, dt);
+    const wide = this.camera.aspect * 9;
+    this.camera.setViewOffset(wide, 9, -wide * this.#shift, 0, wide, 9);
   }
 }
 

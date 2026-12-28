@@ -45,6 +45,7 @@ export class Race {
       this.#step = 'run';
       this.#table.moment('go', {});
       this.#tick();
+      this.#table.changed(); // or nobody sees the first question
     });
   }
 
