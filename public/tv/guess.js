@@ -1,4 +1,5 @@
 import { $, calm, celebrate, effects, enter, face, findPlayer, make, plural, scene, setShowing, showing, sky, sound, theme, view, wait } from '/tv/common.js';
+import { cool } from '/tv/photos.js';
 
 // Rounds in which everyone looks at paintings: the guesses that fly as balloons, the four answers
 // on the phones, "Who said that?", and what comes out of them.
@@ -352,6 +353,8 @@ export async function renderReveal() {
   sound.pop();
   sound.fanfare();
   enter('win');
+  if (heroes.length === 1) cool($('winFace').firstChild, findPlayer(heroes[0].id), { after: 1000, body: $('winner') });
+  else [...$('winCrowd').querySelectorAll('.face')].forEach((portrait, index) => cool(portrait, findPlayer(heroes[index].id), { after: 700 + index * 130 }));
   celebrate(640, 300);
   sky.celebrate(1.6);
   writeNotes(result);

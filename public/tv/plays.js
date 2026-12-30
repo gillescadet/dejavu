@@ -1,4 +1,5 @@
 import { $, celebrate, colorOf, crowd, effects, enter, face, faceImage, findPlayer, make, plural, scene, setShowing, showing, sky, sound, theme, view, wait } from '/tv/common.js';
+import { cool } from '/tv/photos.js';
 
 // The rounds without guesses (the map, the fight, the race), midnight and the awards.
 const roundLine = () => (view.final ? 'Last round, double points' : view.firstOfYear ? `First round of ${view.firstOfYear}, double points` : `Round ${view.number} of ${view.total}`);
@@ -68,6 +69,7 @@ async function showPins(result) {
   if (gone()) return;
   sound.fanfare();
   if (first) sky.celebrate(1);
+  if (first) cool($('resultList').querySelector('.face'), findPlayer(first.id), { after: 600 });
 }
 
 function fillList(rows, finders) {
@@ -124,6 +126,7 @@ function showArrivals(result) {
   enter('result');
   if (!first?.right) return sound.nobody();
   sound.fanfare();
+  cool($('resultList').querySelector('.face'), findPlayer(first.id), { after: 1000 });
   celebrate(840, 300);
   sky.celebrate(2.4);
 }
@@ -233,6 +236,8 @@ function showChampion(result) {
   if (!winner) return sound.nobody();
   sound.fanfare();
   sound.bell();
+  const corner = $(CORNERS[fighters.findIndex(({ id }) => id === champion)]);
+  cool(corner.querySelector('.face'), findPlayer(champion), { after: 400 });
   celebrate(fighters[0].id === champion ? 190 : 1090, 240);
   sky.celebrate(1.4);
 }
@@ -268,8 +273,8 @@ async function party(year) {
   if (showing === 'party') sky.celebrate(5);
   for (const [index, image] of images.entries()) {
     if (showing !== 'party') return;
-    // Left and right in turn, at different heights, so that they do not hide each other.
-    sky.fireworks.face(image, 170 + ((index * 0.382) % 1) * 940, 130 + ((index * 0.618) % 1) * 220);
+    // Left and right in turn, at different heights, so that they do not hide each other, nor behind the host.
+    sky.fireworks.face(image, 320 + ((index * 0.382) % 1) * 800, 130 + ((index * 0.618) % 1) * 220);
     effects.rain(12);
     await wait(Math.min(900, 7600 / images.length));
   }

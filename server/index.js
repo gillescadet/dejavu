@@ -6,6 +6,7 @@ import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
 import { Archive } from './archive.js';
 import { askClaude } from './claude.js';
+import { findEyes } from './eyes.js';
 import { Game } from './game.js';
 import { Host } from './host.js';
 import { Hub, send } from './hub.js';
@@ -62,7 +63,7 @@ function nextTime(time) {
 // Tests replace `ask`, `paint` and `speak`, which reach AI services.
 export async function startServer({
   port, dataDir, settings = loadSettings(), address = lanAddress,
-  ask = askClaude, paint = paintWithCodex, speak = createVoice({ dataDir, ...settings.voice }),
+  ask = askClaude, paint = paintWithCodex, speak = createVoice({ dataDir, ...settings.voice }), eyes = findEyes,
 }) {
   const players = new PlayerStore(dataDir);
   const media = new Media();
@@ -186,7 +187,7 @@ export async function startServer({
       hub.updateRoster();
       return sendJson(res, 201, { id: player.id, name: player.name });
     }
-    const [, id, what] = pathname.match(/^\/api\/players\/([\w-]+)\/(code|selfie|face|delete)$/) ?? [];
+    const [, id, what] = pathname.match(/^\/api\/players\/([\w-]+)\/(code|selfie|eyes|face|delete)$/) ?? [];
     const player = players.get(id);
     if (req.method === 'POST' && player && what === 'face') {
       players.changeFace(player, await readJson(req));
@@ -205,6 +206,7 @@ export async function startServer({
     }
     if (req.method === 'GET' && player && what === 'code') return sendJson(res, 200, await codeFor(player));
     if (req.method === 'GET' && player?.hasSelfie && what === 'selfie') return sendFile(res, players.selfiePath(id));
+    if (req.method === 'GET' && player?.hasSelfie && what === 'eyes') return sendJson(res, 200, await eyes(players.selfiePath(id)));
     throw new HttpError(404, 'Not found.');
   }
 

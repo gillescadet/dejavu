@@ -22,8 +22,8 @@ body { background: #05071A; overflow: hidden; }
 @keyframes rise { from { transform: translateY(60px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes slam { from { transform: scale(2.4) rotate(-6deg); opacity: 0; } 60% { transform: scale(.94) rotate(1deg); opacity: 1; } to { transform: none; } }
 
-.face { display: block; border-radius: 50%; overflow: hidden; background: #FFFFFF; }
-.face img, .face svg { display: block; width: 100%; height: 100%; object-fit: cover; }
+.face { display: block; position: relative; border-radius: 50%; background: #FFFFFF; }
+.face > img, .face > svg { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .track { height: 14px; border-radius: 7px; background: rgb(255 255 255 / .22); overflow: hidden; }
 .track .fill { height: 100%; border-radius: 7px; background: var(--lemon); }
 figcaption { font: 400 40px/1.05 var(--display); }
@@ -103,7 +103,7 @@ figcaption { font: 400 40px/1.05 var(--display); }
 
 /* ---- Playing */
 .easel { position: absolute; left: 237px; top: 6px; width: 806px; height: 556px; }
-.easel img { position: absolute; left: 28px; top: 28px; width: 750px; height: 500px; border-radius: 34px; background: var(--spruce-track); }
+.easel > img { position: absolute; left: 28px; top: 28px; width: 750px; height: 500px; border-radius: 34px; background: var(--spruce-track); }
 #under { box-shadow: 0 0 70px rgb(143 228 255 / .35); }
 #picture.arriving { animation: open-picture .9s cubic-bezier(.6, 0, .2, 1); }
 @keyframes open-picture { from { clip-path: circle(0); } to { clip-path: circle(75%); } }
@@ -237,6 +237,8 @@ figcaption { font: 400 40px/1.05 var(--display); }
 /* ---- Win */
 .winner { position: absolute; left: 90px; top: 64px; width: 420px; height: 420px; }
 .win.on .winner { animation: swell .9s .1s cubic-bezier(.2, .9, .3, 1.2) backwards; }
+/* The disc turns around its own middle, with its hat. */
+.winner { transform-origin: 50% 54.8%; }
 .winner::before { content: ''; position: absolute; inset: -120px; border-radius: 50%; background: repeating-conic-gradient(rgb(255 211 107 / .3) 0 9deg, transparent 9deg 22deg); mask: radial-gradient(#000 45%, transparent 70%); animation: turn 40s linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
 .winner > svg { position: absolute; overflow: visible; }
@@ -383,6 +385,19 @@ figcaption { font: 400 40px/1.05 var(--display); }
 #runners.many { gap: 5px; }
 #runners.many li { height: 28px; padding-right: 10px; font-size: 14px; gap: 5px; }
 #runners.many .face { width: 20px; height: 20px; }
+
+/* ---- The photos come to life (photos.js) */
+.gear { position: absolute; inset: 0; pointer-events: none; }
+.gear svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.tear { animation: tear 1.15s linear infinite; }
+@keyframes tear { 0% { transform: scale(.2); opacity: 0; } 14% { opacity: 1; } 32% { transform: translate(calc(var(--side) * 24px), -13px) scale(1); } 60% { transform: translate(calc(var(--side) * 42px), 8px); opacity: 1; } 100% { transform: translate(calc(var(--side) * 54px), 62px) scale(1.15); opacity: 0; } }
+#shouts { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+.shout { position: absolute; padding: .22em .7em .32em; border-radius: 1em; background: #FFFFFF; color: var(--ink); font-weight: 800; line-height: 1.15; white-space: nowrap; box-shadow: 0 4px 18px rgb(5 7 26 / .45); transform-origin: 0 100%; animation: swell .32s cubic-bezier(.2, .9, .3, 1.4); }
+.shout::before { content: ''; position: absolute; left: .55em; bottom: -.42em; width: .8em; height: .6em; background: inherit; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.shout.up.left { transform-origin: 100% 100%; }
+.shout.up.left::before { left: auto; right: .55em; scale: -1 1; }
+.shout:is(.right, .left):not(.up)::before { bottom: .5em; left: -.42em; width: .6em; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.shout.left:not(.up)::before { left: auto; right: -.42em; scale: -1 1; }
 
 /* ---- Above every scene */
 #fx { position: absolute; inset: 0; z-index: 10; pointer-events: none; }

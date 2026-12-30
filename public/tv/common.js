@@ -72,6 +72,7 @@ const selfieOf = (player) => `/api/players/${player.id}/selfie?v=${player.faceVe
 
 export function face(player) {
   const element = make('span', 'face');
+  element.dataset.player = player.id;
   if (player.hasSelfie) element.append(Object.assign(new Image(), { src: selfieOf(player), alt: '' }));
   else element.innerHTML = avatarSvg(player.avatar);
   return element;

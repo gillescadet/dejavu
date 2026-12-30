@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { WebSocket } from 'ws';
+import { namesIn } from '../public/shared/names.js';
+import { placeGlasses } from '../server/eyes.js';
 import { startServer, UNKNOWN_PLAYER } from '../server/index.js';
 import { loadSettings } from '../server/settings.js';
 
@@ -15,7 +17,7 @@ let dataDir;
 let game;
 
 const offline = async () => { throw new Error('offline in tests'); };
-const start = (port = 0, env = {}) => startServer({ port, dataDir, address: () => '192.168.1.50', settings: loadSettings({ ADMIN_NAME: 'Gilles', ...env }), ask: offline, paint: offline, speak: voice() });
+const start = (port = 0, env = {}) => startServer({ port, dataDir, address: () => '192.168.1.50', settings: loadSettings({ ADMIN_NAME: 'Gilles', ...env }), ask: offline, paint: offline, speak: voice(), eyes: async () => ({ x: 50, y: 40, gap: 20, tilt: 0 }) });
 // A voice that says nothing, but can be chosen.
 const voice = () => {
   let current = 'one';
@@ -141,6 +143,7 @@ test('other devices cannot register guests or see faces and codes', async () => 
   assert.equal((await call('POST', '/api/players', { body: { name: 'Eve', avatar }, headers })).status, 403);
   assert.equal((await call('GET', `/api/players/${lea.id}/code`, { headers })).status, 403);
   assert.equal((await call('GET', `/api/players/${lea.id}/selfie`, { headers })).status, 403);
+  assert.equal((await call('GET', `/api/players/${lea.id}/eyes`, { headers })).status, 403);
   assert.equal((await call('GET', `/p/${lea.token}`, { headers })).status, 200);
 
   const socket = new WebSocket(`ws://127.0.0.1:${game.port}/ws`, { headers });
@@ -250,4 +253,21 @@ test('only the admin can run the game from a phone, and players in a game cannot
   admin.socket.send(JSON.stringify({ type: 'host', action: 'start' }));
   await screen.until(({ view }) => view && view.phase !== 'lobby');
   assert.equal((await call('POST', `/api/players/${tom.id}/delete`, { body: { name: 'Tom' } })).status, 409);
+});
+
+test('the TV learns where the sunglasses go', async () => {
+  const lea = await register('Léa', { selfie: jpeg });
+  assert.deepEqual((await call('GET', `/api/players/${lea.id}/eyes`)).json(), { x: 50, y: 40, gap: 20, tilt: 0 });
+  const tom = await register('Tom');
+  assert.equal((await call('GET', `/api/players/${tom.id}/eyes`)).status, 404, 'a drawn face has no photo to look at');
+  // The TV cuts the photo to a square: 28 points go at the top and at the bottom. Eyes come in any order.
+  assert.deepEqual(placeGlasses({ width: 400, height: 456, eyes: [[240, 228], [160, 228]] }), { x: 50, y: 50, gap: 20, tilt: 0 });
+  assert.equal(placeGlasses({ width: 400, height: 400, eyes: [[100, 100], [200, 200]] }).tilt, 45);
+});
+
+test('the host wakes the right photos', () => {
+  const players = [{ id: 'a', name: 'Max' }, { id: 'b', name: 'Léa' }, { id: 'c', name: 'Anne' }];
+  assert.deepEqual(namesIn('Léa and Max, stand up!', players).map(({ id }) => id), ['b', 'a']);
+  assert.deepEqual(namesIn('Maximum points for Anne-Marie, not for Léandre', players), []);
+  assert.deepEqual(namesIn('Bravo Max', players), [{ id: 'a', at: 6 / 9 }]);
 });

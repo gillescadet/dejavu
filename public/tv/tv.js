@@ -7,6 +7,7 @@ import { renderLeaderboard, renderPodium, renderShow } from '/tv/board.js';
 import { $, calm, crowd, effects, endsAt, enter, face, make, openSky, plural, scene, setShowing, setView, showing, sky, sound, theme, view, wait } from '/tv/common.js';
 import { Emcee } from '/tv/emcee.js';
 import { drawBalloons, drawGuessing, renderGuessing, renderReveal, renderVote } from '/tv/guess.js';
+import { callNames, meet } from '/tv/photos.js';
 import { drawPlay, renderAward, renderMidnight, renderPlay, renderPlayResult } from '/tv/plays.js';
 
 const JOKERS = {
@@ -168,6 +169,7 @@ function render(next) {
   }
   try { fly(previous); } catch (error) { console.error('The sky stumbled:', error); } // the game goes on without it
   SCENES[next.phase](previous);
+  meet(next.players);
   updateMusic();
 }
 
@@ -406,8 +408,10 @@ function say({ text, url, rule, quiet }) {
     clearTimeout(captionTimer);
     captionTimer = setTimeout(() => $('caption').classList.remove('on'), Math.max(3500, text.length * 75));
   }
-  if (url && !view?.muted) sound.say(url).catch(() => {});
+  const spoken = Boolean(url && !view?.muted);
+  if (spoken) sound.say(url).catch(() => {});
   else emcee.chat(text);
+  if (view && !rule) callNames(text, { spoken });
 }
 
 let toastTimer;

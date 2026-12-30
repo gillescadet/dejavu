@@ -107,6 +107,12 @@ export class Sound {
     this.#voice?.pause();
   }
 
+  // How much of the line has been said, from 0 to 1.
+  heard() {
+    if (!this.#voice) return 1;
+    return this.#voice.duration ? this.#voice.currentTime / this.#voice.duration : 0;
+  }
+
   // What the host's mouth needs, right now: `loud` opens it, `hiss` (s, f, i) makes it wide and flat.
   speech() {
     const voice = this.#voice;

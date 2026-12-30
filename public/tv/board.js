@@ -2,6 +2,7 @@ import { snowCap } from '/shared/decor.js';
 import { KINDS } from '/shared/kinds.js';
 import { garble, SHIELD } from '/shared/sabotage.js';
 import { $, calm, celebrate, colorOf, effects, endsAt, enter, face, make, plural, scene, setShowing, showing, sky, sound, theme, view, wait } from '/tv/common.js';
+import { cool, cry } from '/tv/photos.js';
 
 const snow = () => (theme.id === 'christmas' ? snowCap() : '');
 
@@ -256,7 +257,7 @@ const TRICKS = {
     sound.slam();
     effects.burst(x + 125, y + 125, 90);
     animate(thing, [{ transform: `${thing.at} scale(1)`, opacity: 1 }, { transform: `${thing.at} scale(3.2)`, opacity: 0 }], { duration: 600 });
-    animate(portrait, [{ filter: 'none' }, { filter: 'grayscale(1) brightness(.45) contrast(1.3)' }], { duration: 150 });
+    animate(portrait.firstElementChild, [{ filter: 'none' }, { filter: 'grayscale(1) brightness(.45) contrast(1.3)' }], { duration: 150 });
     scatter(['💨', '⭐'], x + 90, y + 90);
     await shake(element, 6);
   },
@@ -323,6 +324,7 @@ async function playTrick({ trick, by, aim, bounced, icon, title, text }, over) {
     thing.at = 'translate(0, 0)';
     victim = attacker;
   }
+  cry(victim.portrait, victim.player);
   await TRICKS[trick](victim, thing, bounced ? target : attacker);
   await wait(Math.max(0, endsAt - performance.now() - 750));
   if (over()) return;
@@ -458,6 +460,7 @@ export async function renderPodium() {
   }
   if (showing !== rows || !rows.length) return;
   sound.fanfare();
+  cool(steps[0].querySelector('.face'), rows[0], { after: 900 });
   $('podiumTitle').textContent = `${rows[0].name} wins!`;
   setTimeout(() => $('runners').classList.add('up'), 6000); // once the host's words have gone
   celebrate(640, 300, 260);
