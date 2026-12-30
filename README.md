@@ -2,7 +2,7 @@
 
 **A party game for the whole New Year's table.** The TV flies through a galaxy, and every planet is a new round. An AI paints clues, vague at first, then more and more precise. Everyone types guesses on their phone, and every guess floats up on the TV as a balloon, for all to see and laugh at.
 
-![The welcome page on the TV, with eight players in front of a galaxy](docs/images/lobby.jpg)
+![The welcome page on the TV: a smiling balloon in a party hat, and eight players in front of a galaxy](docs/images/lobby.jpg)
 
 Up to 20 people play, each on their own phone. There is no app to install: scan your personal QR code and you are in.
 

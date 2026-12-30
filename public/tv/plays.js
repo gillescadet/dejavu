@@ -132,6 +132,13 @@ function showArrivals(result) {
 
 const CORNERS = ['cornerA', 'cornerB'];
 
+// As big as one line allows.
+function oneLine(text) {
+  const line = make('span', '', text);
+  line.style.cssText = `font-size: ${Math.min(96, 900 / text.length)}px; white-space: nowrap`;
+  return line;
+}
+
 function renderFight() {
   const { step, fighters, bets, duel, last } = view.play;
   if (showing !== 'fight') {
@@ -166,7 +173,7 @@ function renderFight() {
   if (step === 'ready') {
     write(duel.icon, duel.title, duel.text);
     if (!$('duelBody').childElementCount) {
-      $('duelBody').append(make('span', '', duel.sudden ? 'Sudden death!' : `Duel ${duel.number + 1}`));
+      $('duelBody').append(oneLine(duel.sudden ? 'Sudden death!' : `Duel ${duel.number + 1}`));
       sound.slam();
     }
   }
@@ -199,7 +206,7 @@ function drawDuel({ id, icon, title, text, question, taps }, write) {
     b.textContent = right;
   } else if (question) {
     write(icon, 'First one right!', '');
-    if (!$('duelBody').childElementCount) $('duelBody').append(make('span', '', question.text));
+    if (!$('duelBody').childElementCount) $('duelBody').append(oneLine(question.text));
   } else write(icon, 'Wait for it…', text ?? title);
 }
 

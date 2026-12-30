@@ -1,6 +1,7 @@
 // Every sound is synthesised here: no files to load and nothing to license.
 const note = (semitones) => 440 * 2 ** ((semitones - 9) / 12); // relative to middle C
 const SHORT = 0.012;
+const LIPS_PER_SECOND = 50;
 
 // Each mood of the evening has its own music, written as sixteen steps per bar. `chords` are one
 // per bar, in semitones from C; `tune` picks notes of the chord, '.' is a silence. Drums: x is a hit.
@@ -34,6 +35,7 @@ export class Sound {
   #mood = null;
   #level = 0; // 0 to 3, how far the round has gone
   #voice = null;
+  #lips = null; // how loud the voice is, moment after moment
   #lastBurst = 0;
   #wanted = true;
 
@@ -89,6 +91,8 @@ export class Sound {
     this.hush();
     const audio = new Audio(url);
     this.#voice = audio;
+    this.#lips = null;
+    this.#read(url).then((lips) => { if (this.#voice === audio) this.#lips = lips; }, () => {}); // without it the mouth improvises
     this.#volume();
     try {
       await audio.play();
@@ -101,6 +105,34 @@ export class Sound {
 
   hush() {
     this.#voice?.pause();
+  }
+
+  // What the host's mouth needs, right now: `loud` opens it, `hiss` (s, f, i) makes it wide and flat.
+  speech() {
+    const voice = this.#voice;
+    if (!voice || voice.paused || !voice.currentTime) return { loud: 0, hiss: 0 };
+    if (!this.#lips) return { loud: 0.4 + 0.4 * Math.sin(voice.currentTime * 17) * Math.sin(voice.currentTime * 5), hiss: 0 };
+    return this.#lips[Math.floor((voice.currentTime + 0.03) * LIPS_PER_SECOND)] ?? { loud: 0, hiss: 0 };
+  }
+
+  // Measured from the recording itself, apart from its playing: whatever goes wrong here, the voice is heard.
+  async #read(url) {
+    const recording = await this.#context.decodeAudioData(await (await fetch(url)).arrayBuffer());
+    const samples = recording.getChannelData(0);
+    const size = Math.floor(recording.sampleRate / LIPS_PER_SECOND);
+    const lips = [];
+    for (let start = 0; start + size <= samples.length; start += size) {
+      let power = 0;
+      let turns = 0;
+      for (let i = start + 1; i < start + size; i += 1) {
+        power += samples[i] ** 2;
+        if (samples[i] * samples[i - 1] < 0) turns += 1;
+      }
+      lips.push({ loud: Math.sqrt(power / size), hiss: Math.min(1, Math.max(0, (turns * LIPS_PER_SECOND - 2500) / 5000)) });
+    }
+    const strong = [...lips].map(({ loud }) => loud).sort((a, b) => a - b)[Math.floor(lips.length * 0.93)] || 1;
+    for (const one of lips) one.loud = Math.min(1, Math.max(0, one.loud / strong - 0.08) ** 0.8);
+    return lips;
   }
 
   // ---- Little sounds

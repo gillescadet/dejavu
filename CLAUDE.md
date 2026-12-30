@@ -85,6 +85,7 @@ The first three are typed rounds and live in `game.js`. The others are classes i
 - **Sabotage is a choice of tricks** (`public/shared/sabotage.js`): every other letter eaten, words backwards, emojis only, one language only, wrong answers that cost what a right one would win, one guess for the round, half the points to the thief, a phone upside down, or an asteroid in the race. The host turned down Opera (answers to be sung). Each player is offered four of them at a time, and a shield. Several players may pick the same victim: the tricks add up in the order they were played, three at most, never twice the same. A shield sends back every trick played after it. The victim's phone shows what will really fly, so a clever victim can beat the mouse and the mirror.
 - **Twists stay**, in pictures and numbers only: French for the top two, Jackpot, Hurry up, Warm hearts, Comedy night and Golden hour (a right answer wins 100 points on any picture). Each is shown on the TV and announced by the voice before its round.
 - **Claude and Codex through their existing OAuth logins on this Mac**, not API keys. Call the official command-line tools; never read or copy their stored tokens. If a login proves too slow or limited, tell the host before falling back to an API key.
+- **The host has a face**, a cartoon balloon whose mouth follows the voice. Selfies are never made to talk or to change expression: these are real people.
 - **Host voice from ElevenLabs**, with a Mac voice as backup. The host chooses among ten in the lobby, on their phone or on the TV page, and hears them on the TV; the choice is kept in `data/voice.json` and wins over `VOICE_ID`. The key is `ELEVENLABS_API_KEY` in `.env`. Player first names are part of the spoken lines, so they reach ElevenLabs.
 - **No painting before the party.** Rounds are painted live, as in the brief. The game may wait for the next round to be ready, as long as the TV gives lively feedback meanwhile. Never show a frozen screen or a bare spinner, and never hint at the answer.
 
@@ -112,7 +113,7 @@ The AI jobs run server-side, each with its model as a setting: `writer.js`, `jud
 
 **Host voice.** While a round is played the host is not told the answer, so it cannot leak it. Every miss gives the same `moment`, so near misses stay private.
 
-**The TV** (`public/tv/`). `tv.js` picks the scene for each phase and flies the camera; `guess.js`, `plays.js` and `board.js` draw the scenes; `common.js` holds what they share; `sound.js` synthesises the music and every effect, without any file. Text and paintings are HTML over a transparent page, so they stay sharp. Behind them, `public/tv/3d/` is a Three.js scene (`galaxy.js`): one planet per round (`planets.js`), the ring (`ring.js`), fireworks (`fireworks.js`), and the world map (`world.js`). Without WebGL, `common.js` gives a silent stand-in for the sky and the game is played flat. An error in the sky never stops the game.
+**The TV** (`public/tv/`). `tv.js` picks the scene for each phase and flies the camera; `guess.js`, `plays.js` and `board.js` draw the scenes; `common.js` holds what they share; `emcee.js` is the host's face; `sound.js` synthesises the music and every effect, without any file. Text and paintings are HTML over a transparent page, so they stay sharp. Behind them, `public/tv/3d/` is a Three.js scene (`galaxy.js`): one planet per round (`planets.js`), the ring (`ring.js`), fireworks (`fireworks.js`), and the world map (`world.js`). Without WebGL, `common.js` gives a silent stand-in for the sky and the game is played flat. An error in the sky never stops the game.
 
 **Three.js 0.188** and the coastlines of world-atlas 2.0.2 are copied in the repo (`public/vendor/three/`, `public/shared/world.json`), because the party may have no internet. `tv.html` has the import map. Phones never load Three.js. The sky runs at 60 images a second on the M1, with 20 players.
 
@@ -148,6 +149,7 @@ Fonts and the six main colours are in the brief, and the New Year colours in `ba
 - Animations switch off under `prefers-reduced-motion`.
 - Laptop and TV pages are a 1280×720 stage scaled to the display (`shared/stage.js`). All layouts are checked with 20 players.
 - On the TV, the strip below y = 652 belongs to the transcript (`#caption`, two lines at most). Nothing to read goes there, in any scene; only the feet of the leaderboard and podium columns do.
+- The host is a cartoon balloon (`tv/emcee.js`), the one on the icons. Its mouth follows the loudness of the recording, read apart from its playing so that the voice is heard whatever happens; without a voice it improvises. In a corner, the transcript is its speech bubble; where there is room it is large (`[data-spot]` in `tv.css`, from y = 622 in a corner). Its mood depends only on the scene on screen, never on a guess, so it gives nothing away while a round is played.
 
 ## Still open
 

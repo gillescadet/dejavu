@@ -5,6 +5,7 @@ import { SABOTAGES, SHIELD } from '/shared/sabotage.js';
 import { fitStage } from '/shared/stage.js';
 import { renderLeaderboard, renderPodium, renderShow } from '/tv/board.js';
 import { $, calm, crowd, effects, endsAt, enter, face, make, openSky, plural, scene, setShowing, setView, showing, sky, sound, theme, view, wait } from '/tv/common.js';
+import { Emcee } from '/tv/emcee.js';
 import { drawBalloons, drawGuessing, renderGuessing, renderReveal, renderVote } from '/tv/guess.js';
 import { drawPlay, renderAward, renderMidnight, renderPlay, renderPlayResult } from '/tv/plays.js';
 
@@ -20,6 +21,7 @@ const QUIPS = [
 
 fitStage($('stage'));
 decorate();
+const emcee = new Emcee();
 
 const live = connect({
   onMessage(message) {
@@ -298,6 +300,7 @@ async function cycleQuips() {
 
 function showWaitingText(text) {
   $('waitingText').textContent = text;
+  emcee.chat(text);
   if (!calm) $('waitingText').animate([{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { duration: 400, easing: 'ease-out' });
 }
 
@@ -381,6 +384,7 @@ function renderIntro() {
 
 const STRIP = 62; // how high the transcript may be: every scene leaves it the bottom of the screen
 let captionTimer;
+emcee.onMove = () => { if ($('caption').classList.contains('on')) writeCaption($('caption').textContent); }; // there is more or less room
 function writeCaption(text) {
   const { style } = $('caption');
   style.cssText = '';
@@ -403,6 +407,7 @@ function say({ text, url, rule, quiet }) {
     captionTimer = setTimeout(() => $('caption').classList.remove('on'), Math.max(3500, text.length * 75));
   }
   if (url && !view?.muted) sound.say(url).catch(() => {});
+  else emcee.chat(text);
 }
 
 let toastTimer;
