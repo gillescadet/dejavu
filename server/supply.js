@@ -202,11 +202,11 @@ export class Supply {
     const oldest = () => same(this.#archive.all()).sort((a, b) => (a.seen ?? '').localeCompare(b.seen ?? ''))[0];
     const choice = unseen.length ? pick(unseen) : oldest();
     if (!choice) return false;
-    const { folder, files, prompts, possible, guest, twist, seen, kind = 'pictures', ...text } = choice;
+    const { folder, files, prompts, possible, guest, twist, seen, ...text } = choice;
     this.#archive.markSeen(folder);
     this.#used.add(text.answer);
     delete round.chosen;
-    Object.assign(round, text, { kind, replaced: true, subjectId: null, pickerId: null, twist: round.twist, pictures: files.map((file) => this.#media.publish(file)) });
+    Object.assign(round, text, { replaced: true, subjectId: null, pickerId: null, twist: round.twist, pictures: files.map((file) => this.#media.publish(file)) });
     return true;
   }
 }

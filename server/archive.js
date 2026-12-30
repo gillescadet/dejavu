@@ -35,9 +35,12 @@ export class Archive {
     return readdirSync(this.#dir)
       .map((id) => path.join(this.#dir, id))
       .filter((folder) => existsSync(path.join(folder, 'round.json')))
-      .map((folder) => ({
-        ...JSON.parse(readFileSync(path.join(folder, 'round.json'), 'utf8')),
+      .map((folder) => ({ folder, ...JSON.parse(readFileSync(path.join(folder, 'round.json'), 'utf8')) }))
+      .map(({ folder, kind, category = null, ...text }) => ({
+        ...text,
         folder,
+        category,
+        kind: kind === 'number' ? 'number' : 'pictures', // the first version had other names, or none
         files: Array.from({ length: PICTURES }, (_, index) => path.join(folder, `${index + 1}.jpg`)),
       }))
       .filter(({ guest, files }) => !guest && files.every(existsSync));

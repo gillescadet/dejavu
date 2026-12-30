@@ -141,6 +141,21 @@ test('unseen saved rounds come first, then those seen longest ago, also after a 
   assert.equal(restarted.trouble, null, 'the warning goes away once the AI delivers again');
 });
 
+test('rounds saved by the first version can still be played', async (t) => {
+  const { supply, archive } = supplyWith(t, { write: async () => { throw new Error('down'); }, paint: paintFile });
+  for (const [answer, old] of [['A piano', { kind: 'thing' }], ['Paris', { kind: 'place', category: undefined }], ['A waffle', {}]]) {
+    const folder = archive.newFolder(answer);
+    for (let i = 1; i <= 5; i += 1) writeFileSync(path.join(folder, `${i}.jpg`), 'x');
+    archive.complete(folder, { ...written(answer), ...old });
+  }
+  for (let i = 0; i < 3; i += 1) {
+    const round = supply.prepare(2, context, () => {});
+    await until(() => round.pictures.every(Boolean));
+    assert.equal(round.kind, 'pictures');
+    assert.equal(round.category, round.answer === 'Paris' ? null : 'animal', 'never the subject of the round it replaces');
+  }
+});
+
 test('with no saved round at all, the host is told', async (t) => {
   const { supply } = supplyWith(t, { write: async () => { throw new Error('down'); }, paint: paintFile });
   let calls = 0;
